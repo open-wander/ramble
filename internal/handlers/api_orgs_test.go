@@ -126,6 +126,8 @@ func TestCreateOrgAPI_Rejections(t *testing.T) {
 	plain, _ := mkAPIToken(t, u, models.ScopeWrite)
 	readTok, _ := mkAPIToken(t, u, models.ScopeRead)
 	taken := orgsvcCreate(t, other, uniqueName(t, "taken"))
+	gone := mkAPIUser(t, "gone", true, "")
+	require.NoError(t, database.DB.Delete(&gone).Error)
 
 	tests := []struct {
 		name   string
@@ -148,6 +150,7 @@ func TestCreateOrgAPI_Rejections(t *testing.T) {
 		{"too long", plain, `{"name":"` + strings.Repeat("a", 65) + `"}`, 422, "invalid_name"},
 		{"taken by org other case", plain, `{"name":"` + strings.ToUpper(taken.Name) + `"}`, 409, "conflict"},
 		{"taken by user", plain, `{"name":"` + other.Username + `"}`, 409, "conflict"},
+		{"taken by deleted user", plain, `{"name":"` + gone.Username + `"}`, 409, "conflict"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

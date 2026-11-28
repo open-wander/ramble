@@ -47,6 +47,8 @@ func liveMembers(t *testing.T, orgID uint) int64 {
 func TestCreateOrg(t *testing.T) {
 	owner := mkUser(t, "co-owner")
 	mkUser(t, "CoTaken")
+	gone := mkUser(t, "co-deleted")
+	require.NoError(t, database.DB.Delete(&gone).Error)
 	mkOrg(t, "CoExisting", owner)
 
 	tests := []struct {
@@ -59,6 +61,7 @@ func TestCreateOrg(t *testing.T) {
 		{"reserved", "admin", ErrNameReserved},
 		{"reserved mixed case", "  Admin ", ErrNameReserved},
 		{"user clash other case", "cotaken", ErrNameTakenByUser},
+		{"soft-deleted user keeps the name", "Co-Deleted", ErrNameTakenByUser},
 		{"org clash other case", "coexisting", ErrNameTaken},
 		{"ok trimmed", "  co-fresh ", nil},
 	}
