@@ -185,12 +185,15 @@ func GetEditResource(c *fiber.Ctx) error {
 	var userID uint
 	var orgID *uint
 	var user models.User
+	canonicalNamespace := ""
 	if err := reqDB(c).Where(iEq("username"), namespace).First(&user).Error; err == nil {
 		userID = user.ID
+		canonicalNamespace = user.Username
 	} else {
 		var org models.Organization
 		if err := reqDB(c).Where(iEq("name"), namespace).First(&org).Error; err == nil {
 			orgID = &org.ID
+			canonicalNamespace = org.Name
 		} else {
 			return c.Status(404).SendString("Namespace not found")
 		}
@@ -233,6 +236,7 @@ func GetEditResource(c *fiber.Ctx) error {
 	}
 	return c.Render("edit_resource", MergeContext(BaseContext(c), fiber.Map{
 		"Resource":        resource,
+		"Namespace":       canonicalNamespace,
 		"CurrentOwner":    currentOwner,
 		"CurrentUsername": currentUser.Username,
 		"TagsString":      strings.Join(tagNames, ", "),

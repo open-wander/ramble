@@ -162,8 +162,14 @@ func PostAddMember(c *fiber.Ctx) error {
 		return orgLoadError(c, err)
 	}
 
-	if _, err := orgsvc.AddMember(reqDB(c), orgID, username, role); err != nil {
+	sess, _ := Store.Get(c)
+	actorID, _ := sess.Get("user_id").(uint)
+	if _, err := orgsvc.AddMemberAs(reqDB(c), orgID, actorID, username, role); err != nil {
 		switch {
+		case errors.Is(err, orgsvc.ErrNotOwner):
+			return c.Status(403).SendString("You must be an owner of this organization")
+		case errors.Is(err, orgsvc.ErrNotFound):
+			return c.Status(404).SendString("Organization not found")
 		case errors.Is(err, orgsvc.ErrUserNotFound):
 			return c.Status(404).SendString("User not found")
 		case errors.Is(err, orgsvc.ErrAlreadyMember):
@@ -195,13 +201,19 @@ func PostRemoveMember(c *fiber.Ctx) error {
 		return orgLoadError(c, err)
 	}
 
+	sess, _ := Store.Get(c)
+	actorID, _ := sess.Get("user_id").(uint)
+
 	// An already-missing membership counts as removed, but is not audited.
-	err = orgsvc.RemoveMember(reqDB(c), orgID, memberID)
+	err = orgsvc.RemoveMemberAs(reqDB(c), orgID, actorID, memberID)
 	switch {
 	case err == nil:
 		AuditLog(c, "org.remove_member", "organization", org.ID, org.Name, map[string]any{
 			"member_id": memberID,
+			"self":      memberID == actorID,
 		})
+	case errors.Is(err, orgsvc.ErrNotOwner):
+		return c.Status(403).SendString("You must be an owner of this organization")
 	case errors.Is(err, orgsvc.ErrNotMember):
 	case errors.Is(err, orgsvc.ErrLastOwner):
 		return c.Status(400).SendString("You cannot remove yourself as you are the only owner")
@@ -214,5 +226,40 @@ func PostRemoveMember(c *fiber.Ctx) error {
 
 	SetFlash(c, "success", "Member removed.")
 	c.Set("HX-Refresh", "true")
+	return c.SendStatus(200)
+}
+
+// PostLeaveOrg removes the signed-in user's own membership. Any member may
+// leave; the last owner gets the same refusal as when removed.
+func PostLeaveOrg(c *fiber.Ctx) error {
+	sess, _ := Store.Get(c)
+	userID, _ := sess.Get("user_id").(uint)
+
+	org, err := orgsvc.GetByName(reqDB(c), c.Params("orgname"))
+	if err != nil {
+		return orgLoadError(c, err)
+	}
+
+	err = orgsvc.RemoveMemberAs(reqDB(c), org.ID, userID, userID)
+	switch {
+	case err == nil:
+	case errors.Is(err, orgsvc.ErrNotMember), errors.Is(err, orgsvc.ErrNotOwner):
+		return c.Status(404).SendString("You are not a member of this organization")
+	case errors.Is(err, orgsvc.ErrLastOwner):
+		return c.Status(400).SendString("You cannot leave as you are the only owner")
+	case errors.Is(err, orgsvc.ErrNotFound):
+		return c.Status(404).SendString("Organization not found")
+	default:
+		logger.FromContext(c.UserContext()).Error("org.member_remove_failed", logger.Err(err))
+		return c.Status(500).SendString("Internal server error")
+	}
+
+	AuditLog(c, "org.remove_member", "organization", org.ID, org.Name, map[string]any{
+		"member_id": userID,
+		"self":      true,
+	})
+
+	SetFlash(c, "success", "You left '"+org.Name+"'.")
+	c.Set("HX-Redirect", "/")
 	return c.SendStatus(200)
 }

@@ -261,8 +261,35 @@ func SetMemberRole(db *gorm.DB, orgID, actorID uint, username, role string) (Set
 
 // AddMember adds a user by username, restoring a soft-deleted membership.
 // The role is checked strictly with ParseRole; callers that want the web
-// form's lenient mapping normalise it first.
+// form's lenient mapping normalise it first. It does not check who is
+// asking: callers acting for a user use AddMemberAs.
 func AddMember(db *gorm.DB, orgID uint, username, role string) (models.Membership, error) {
+	return addMember(db, orgID, username, role)
+}
+
+// AddMemberAs is AddMember for an acting user. The actor must be an owner,
+// checked under the organisation row lock so a concurrently demoted owner
+// cannot still add members.
+func AddMemberAs(db *gorm.DB, orgID, actorID uint, username, role string) (models.Membership, error) {
+	var m models.Membership
+	err := db.Transaction(func(tx *gorm.DB) error {
+		if err := lockOrg(tx, orgID); err != nil {
+			return err
+		}
+		if err := RequireOwner(tx, orgID, actorID); err != nil {
+			return err
+		}
+		var err error
+		m, err = addMember(tx, orgID, username, role)
+		return err
+	})
+	if err != nil {
+		return models.Membership{}, err
+	}
+	return m, nil
+}
+
+func addMember(db *gorm.DB, orgID uint, username, role string) (models.Membership, error) {
 	role, err := ParseRole(role)
 	if err != nil {
 		return models.Membership{}, err
@@ -297,32 +324,132 @@ func AddMember(db *gorm.DB, orgID uint, username, role string) (models.Membershi
 	return models.Membership{}, fmt.Errorf("org: load membership: %w", err)
 }
 
-// RemoveMember deletes a live membership. Removing the only owner returns
+// lockOrg takes the organisation row lock that serialises membership
+// changes. A missing organisation returns ErrNotFound.
+func lockOrg(tx *gorm.DB, orgID uint) error {
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&models.Organization{}, orgID).Error; err != nil {
+		return mapNotFound(err)
+	}
+	return nil
+}
+
+// RemoveMember deletes a live membership without checking who asks; callers
+// acting for a user use RemoveMemberAs. Removing the only owner returns
 // ErrLastOwner. The organisation row is locked so concurrent removals cannot
 // leave it without an owner.
 func RemoveMember(db *gorm.DB, orgID, userID uint) error {
 	return db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&models.Organization{}, orgID).Error; err != nil {
-			return mapNotFound(err)
+		if err := lockOrg(tx, orgID); err != nil {
+			return err
 		}
-		var m models.Membership
-		err := tx.Where("user_id = ? AND organization_id = ?", userID, orgID).First(&m).Error
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return ErrNotMember
+		return removeMembership(tx, orgID, userID)
+	})
+}
+
+// RemoveMemberAs removes the target's membership on behalf of the actor. An
+// owner may remove anyone; any member may remove their own membership
+// (leave). Everyone else gets ErrNotOwner. The actor's role is read under the
+// organisation row lock. Removing the last owner returns ErrLastOwner.
+func RemoveMemberAs(db *gorm.DB, orgID, actorID, targetID uint) error {
+	return db.Transaction(func(tx *gorm.DB) error {
+		role, err := lockedActorRole(tx, orgID, actorID)
+		if err != nil {
+			return err
+		}
+		if targetID != actorID && role != RoleOwner {
+			return ErrNotOwner
+		}
+		return removeMembership(tx, orgID, targetID)
+	})
+}
+
+// RemoveMemberByUsername is RemoveMemberAs for a target addressed by
+// username. The target may be a soft-deleted account that still holds a
+// membership. It returns the removed user and whether it was the actor
+// themself. A non-member actor, and a plain member naming someone else, get
+// ErrNotOwner whether or not the username exists, so usernames cannot be
+// probed.
+func RemoveMemberByUsername(db *gorm.DB, orgID, actorID uint, username string) (user models.User, self bool, err error) {
+	err = db.Transaction(func(tx *gorm.DB) error {
+		role, err := lockedActorRole(tx, orgID, actorID)
+		if err != nil {
+			return err
+		}
+		target, err := findMemberUser(tx, orgID, username)
+		if errors.Is(err, ErrNotMember) && role != RoleOwner {
+			return ErrNotOwner
 		}
 		if err != nil {
-			return fmt.Errorf("org: load membership: %w", err)
+			return err
 		}
-		if m.Role == RoleOwner {
-			if err := keepsAnOwner(tx, orgID, m.UserID); err != nil {
-				return err
-			}
+		if target.ID != actorID && role != RoleOwner {
+			return ErrNotOwner
 		}
-		if err := tx.Delete(&m).Error; err != nil {
-			return fmt.Errorf("org: delete membership: %w", err)
+		if err := removeMembership(tx, orgID, target.ID); err != nil {
+			return err
 		}
+		user, self = target, target.ID == actorID
 		return nil
 	})
+	if err != nil {
+		return models.User{}, false, err
+	}
+	return user, self, nil
+}
+
+// lockedActorRole locks the organisation row and returns the actor's role. A
+// non-member gets ErrNotOwner.
+func lockedActorRole(tx *gorm.DB, orgID, actorID uint) (string, error) {
+	if err := lockOrg(tx, orgID); err != nil {
+		return "", err
+	}
+	role, err := MemberRole(tx, orgID, actorID)
+	if errors.Is(err, ErrNotMember) {
+		return "", ErrNotOwner
+	}
+	return role, err
+}
+
+// findMemberUser resolves a username, ignoring case, among the users holding
+// a live membership of the organisation. Unlike FindUser it also returns
+// soft-deleted accounts, so their membership can still be removed. A live
+// account is preferred when usernames differ only by case.
+func findMemberUser(tx *gorm.DB, orgID uint, username string) (models.User, error) {
+	var u models.User
+	err := tx.Unscoped().Model(&models.User{}).
+		Joins("JOIN memberships ON memberships.user_id = users.id AND memberships.organization_id = ? AND memberships.deleted_at IS NULL", orgID).
+		Where("LOWER(users.username) = LOWER(?)", username).
+		Order("users.deleted_at IS NOT NULL, users.id").
+		First(&u).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return models.User{}, ErrNotMember
+	}
+	if err != nil {
+		return models.User{}, fmt.Errorf("org: load member user: %w", err)
+	}
+	return u, nil
+}
+
+// removeMembership soft-deletes the live membership. The caller holds the
+// organisation row lock.
+func removeMembership(tx *gorm.DB, orgID, userID uint) error {
+	var m models.Membership
+	err := tx.Where("user_id = ? AND organization_id = ?", userID, orgID).First(&m).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return ErrNotMember
+	}
+	if err != nil {
+		return fmt.Errorf("org: load membership: %w", err)
+	}
+	if m.Role == RoleOwner {
+		if err := keepsAnOwner(tx, orgID, m.UserID); err != nil {
+			return err
+		}
+	}
+	if err := tx.Delete(&m).Error; err != nil {
+		return fmt.Errorf("org: delete membership: %w", err)
+	}
+	return nil
 }
 
 // DeleteOrg soft-deletes an empty organisation and its memberships. The

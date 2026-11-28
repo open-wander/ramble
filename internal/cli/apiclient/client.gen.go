@@ -634,7 +634,7 @@ type ClientInterface interface {
 
 	// RemoveOrgMember Remove a member from an organization
 	//
-	// Remove a member. Only an owner may call this. Removing the last owner is answered with 409 last_owner. An unknown user, or a user who is not a member, is 404 (the web form ignores that case). Audited as org.remove_member. Needs a write token.
+	// Remove a member. An owner may remove any member, including one whose account was deleted; a member may remove only their own membership (leave). Anyone else gets 403. Removing the last owner is answered with 409 last_owner. For an owner, an unknown user or a user who is not a member is 404 (the web form ignores that case). Audited as org.remove_member, with self set when a member left. Needs a write token.
 	//
 	// Corresponds with DELETE /v1/orgs/{name}/members/{username} (the `RemoveOrgMember` operationId).
 	RemoveOrgMember(ctx context.Context, name string, username string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -990,7 +990,7 @@ func (c *Client) ListOrgMembers(ctx context.Context, name string, reqEditors ...
 
 // RemoveOrgMember Remove a member from an organization
 //
-// Remove a member. Only an owner may call this. Removing the last owner is answered with 409 last_owner. An unknown user, or a user who is not a member, is 404 (the web form ignores that case). Audited as org.remove_member. Needs a write token.
+// Remove a member. An owner may remove any member, including one whose account was deleted; a member may remove only their own membership (leave). Anyone else gets 403. Removing the last owner is answered with 409 last_owner. For an owner, an unknown user or a user who is not a member is 404 (the web form ignores that case). Audited as org.remove_member, with self set when a member left. Needs a write token.
 //
 // Corresponds with DELETE /v1/orgs/{name}/members/{username} (the `RemoveOrgMember` operationId).
 func (c *Client) RemoveOrgMember(ctx context.Context, name string, username string, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -2607,7 +2607,7 @@ type ClientWithResponsesInterface interface {
 
 	// RemoveOrgMemberWithResponse Remove a member from an organization
 	//
-	// Remove a member. Only an owner may call this. Removing the last owner is answered with 409 last_owner. An unknown user, or a user who is not a member, is 404 (the web form ignores that case). Audited as org.remove_member. Needs a write token.
+	// Remove a member. An owner may remove any member, including one whose account was deleted; a member may remove only their own membership (leave). Anyone else gets 403. Removing the last owner is answered with 409 last_owner. For an owner, an unknown user or a user who is not a member is 404 (the web form ignores that case). Audited as org.remove_member, with self set when a member left. Needs a write token.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -4828,7 +4828,7 @@ func (c *ClientWithResponses) ListOrgMembersWithResponse(ctx context.Context, na
 
 // RemoveOrgMemberWithResponse Remove a member from an organization
 //
-// Remove a member. Only an owner may call this. Removing the last owner is answered with 409 last_owner. An unknown user, or a user who is not a member, is 404 (the web form ignores that case). Audited as org.remove_member. Needs a write token.
+// Remove a member. An owner may remove any member, including one whose account was deleted; a member may remove only their own membership (leave). Anyone else gets 403. Removing the last owner is answered with 409 last_owner. For an owner, an unknown user or a user who is not a member is 404 (the web form ignores that case). Audited as org.remove_member, with self set when a member left. Needs a write token.
 //
 // Returns a wrapper object for the known response body format(s).
 //

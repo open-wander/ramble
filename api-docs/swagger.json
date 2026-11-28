@@ -1078,7 +1078,7 @@
                         "bearerAuth": []
                     }
                 ],
-                "description": "Remove a member. Only an owner may call this. Removing the last owner is answered with 409 last_owner. An unknown user, or a user who is not a member, is 404 (the web form ignores that case). Audited as org.remove_member. Needs a write token.",
+                "description": "Remove a member. An owner may remove any member, including one whose account was deleted; a member may remove only their own membership (leave). Anyone else gets 403. Removing the last owner is answered with 409 last_owner. For an owner, an unknown user or a user who is not a member is 404 (the web form ignores that case). Audited as org.remove_member, with self set when a member left. Needs a write token.",
                 "produces": [
                     "application/json"
                 ],

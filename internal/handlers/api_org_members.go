@@ -142,7 +142,7 @@ func PutOrgMemberAPI(c *fiber.Ctx) error {
 
 // RemoveOrgMemberAPI godoc
 // @Summary Remove a member from an organization
-// @Description Remove a member. Only an owner may call this. Removing the last owner is answered with 409 last_owner. An unknown user, or a user who is not a member, is 404 (the web form ignores that case). Audited as org.remove_member. Needs a write token.
+// @Description Remove a member. An owner may remove any member, including one whose account was deleted; a member may remove only their own membership (leave). Anyone else gets 403. Removing the last owner is answered with 409 last_owner. For an owner, an unknown user or a user who is not a member is 404 (the web form ignores that case). Audited as org.remove_member, with self set when a member left. Needs a write token.
 // @Tags orgs
 // @Produce json
 // @Security bearerAuth
@@ -169,26 +169,11 @@ func RemoveOrgMemberAPI(c *fiber.Ctx) error {
 		return err
 	}
 
-	if err := orgsvc.RequireOwner(reqDB(c), org.ID, u.ID); err != nil {
-		if errors.Is(err, orgsvc.ErrNotOwner) {
-			return APIError(c, fiber.StatusForbidden, codeForbidden, "only an owner can remove members")
-		}
-		logger.FromContext(c.UserContext()).Error("org.membership_load_failed", logger.Err(err))
-		return APIError(c, fiber.StatusInternalServerError, codeInternal, "internal error")
-	}
-
-	target, err := orgsvc.FindUser(reqDB(c), c.Params("username"))
-	if err != nil {
-		if errors.Is(err, orgsvc.ErrUserNotFound) {
-			return APIError(c, fiber.StatusNotFound, codeNotFound, "user not found")
-		}
-		logger.FromContext(c.UserContext()).Error("org.member_remove_failed", logger.Err(err))
-		return APIError(c, fiber.StatusInternalServerError, codeInternal, "internal error")
-	}
-
-	err = orgsvc.RemoveMember(reqDB(c), org.ID, target.ID)
+	target, self, err := orgsvc.RemoveMemberByUsername(reqDB(c), org.ID, u.ID, c.Params("username"))
 	switch {
 	case err == nil:
+	case errors.Is(err, orgsvc.ErrNotOwner):
+		return APIError(c, fiber.StatusForbidden, codeForbidden, "only an owner can remove other members")
 	case errors.Is(err, orgsvc.ErrNotMember):
 		return APIError(c, fiber.StatusNotFound, codeNotFound, "member not found")
 	case errors.Is(err, orgsvc.ErrNotFound):
@@ -203,6 +188,7 @@ func RemoveOrgMemberAPI(c *fiber.Ctx) error {
 	AuditLog(c, "org.remove_member", "organization", org.ID, org.Name, map[string]any{
 		"member_id": target.ID,
 		"member":    target.Username,
+		"self":      self,
 	})
 	return c.SendStatus(fiber.StatusNoContent)
 }

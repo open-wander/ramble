@@ -7,12 +7,15 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 	"rmbl/internal/models"
 	"rmbl/internal/security"
 )
@@ -234,7 +237,8 @@ func sameOrg(a, b *uint) bool {
 func (s *ResourceService) UpdateResource(id uint, input UpdateInput, userID uint) (UpdateResult, error) {
 	var result UpdateResult
 
-	// Authorize first (returns ErrResourceNotFound or ErrUnauthorized as appropriate)
+	// Cheap pre-checks; the authorisation decision is made again below under
+	// the row locks.
 	if err := s.AuthorizeResourceAction(id, userID, false); err != nil {
 		return result, err
 	}
@@ -250,90 +254,125 @@ func (s *ResourceService) UpdateResource(id uint, input UpdateInput, userID uint
 		return result, err
 	}
 
-	var resource models.NomadResource
-	if err := s.db.First(&resource, id).Error; err != nil {
-		return result, ErrResourceNotFound
-	}
-
 	targetOrgID, keep, personal, err := parseOwner(input.Owner)
 	if err != nil {
 		return result, err
 	}
-	targetUserID := resource.UserID
-	switch {
-	case keep:
-		targetOrgID = resource.OrganizationID
-	case personal:
-		targetOrgID = nil
-		targetUserID = userID
-	}
-
-	orgChanged := !sameOrg(resource.OrganizationID, targetOrgID)
-	moved := orgChanged || targetUserID != resource.UserID
-
-	if moved && resource.OrganizationID != nil {
-		// Leaving an organisation needs the owner role there.
-		if err := s.AuthorizeResourceAction(id, userID, true); err != nil {
-			return result, err
-		}
-	}
-
-	if orgChanged && targetOrgID != nil {
-		isMember, err := s.ValidateOrgMembership(userID, *targetOrgID)
-		if err != nil {
-			return result, err
-		}
-		if !isMember {
-			return result, ErrUnauthorized
-		}
-	}
-
-	// Check name collision in the target namespace
-	if input.Name != resource.Name || moved {
-		var count int64
-		collideQuery := s.db.Model(&models.NomadResource{}).Where("name = ? AND id != ?", input.Name, id)
-		if targetOrgID != nil {
-			collideQuery = collideQuery.Where("organization_id = ?", *targetOrgID)
-		} else {
-			collideQuery = collideQuery.Where("user_id = ? AND organization_id IS NULL", targetUserID)
-		}
-		if err := collideQuery.Count(&count).Error; err != nil {
-			return result, fmt.Errorf("failed to check name: %w", err)
-		}
-		if count > 0 {
-			return result, fmt.Errorf("a resource with this name already exists in that namespace")
-		}
-	}
-
-	result = UpdateResult{
-		Transferred: moved,
-		FromOrgID:   resource.OrganizationID,
-		ToOrgID:     targetOrgID,
-		FromUserID:  resource.UserID,
-		ToUserID:    targetUserID,
-	}
-
-	// Update resource fields
-	resource.Name = input.Name
-	resource.Type = models.ResourceType(input.Type)
-	resource.OrganizationID = targetOrgID
-	resource.UserID = targetUserID
-	resource.Description = input.Description
-	resource.RepositoryURL = input.RepositoryURL
-	resource.FilePath = input.FilePath
-	resource.License = input.License
-
-	// Update tags
-	tags, err := s.resolveTags(names)
-	if err != nil {
-		return UpdateResult{}, err
-	}
 
 	err = s.db.Transaction(func(tx *gorm.DB) error {
+		result = UpdateResult{}
+		// Lock the resource row and read it again: the decision and the
+		// save use the current row, not a copy loaded before the lock.
+		var resource models.NomadResource
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&resource, id).Error; err != nil {
+			return ErrResourceNotFound
+		}
+
+		// Validate name and type as create does, but only when they change:
+		// a resource stored under an older, looser rule stays editable.
+		if input.Name != resource.Name || input.Type != string(resource.Type) {
+			if err := validateNameAndType(input.Name, input.Type); err != nil {
+				return err
+			}
+		}
+
+		targetUserID := resource.UserID
+		target := targetOrgID
+		switch {
+		case keep:
+			target = resource.OrganizationID
+		case personal:
+			target = nil
+			targetUserID = userID
+		}
+
+		orgChanged := !sameOrg(resource.OrganizationID, target)
+		moved := orgChanged || targetUserID != resource.UserID
+
+		// Share-lock the source and target organisations in id order, the
+		// lock CreateResource takes. Role changes and removals hold the row
+		// lock, so the checks below cannot race with them. The source is
+		// locked unscoped: an organisation an admin deleted can still own
+		// live resources.
+		lockIDs := make([]uint, 0, 2)
+		if resource.OrganizationID != nil {
+			lockIDs = append(lockIDs, *resource.OrganizationID)
+		}
+		if orgChanged && target != nil {
+			lockIDs = append(lockIDs, *target)
+		}
+		slices.Sort(lockIDs)
+		for _, oid := range lockIDs {
+			var o models.Organization
+			if err := tx.Unscoped().Clauses(clause.Locking{Strength: "SHARE"}).Limit(1).Find(&o, oid).Error; err != nil {
+				return fmt.Errorf("failed to lock organization: %w", err)
+			}
+		}
+
+		txSvc := &ResourceService{db: tx}
+		if err := txSvc.AuthorizeResourceAction(id, userID, false); err != nil {
+			return err
+		}
+		if moved && resource.OrganizationID != nil {
+			// Leaving an organisation needs the owner role there.
+			if err := txSvc.AuthorizeResourceAction(id, userID, true); err != nil {
+				return err
+			}
+		}
+		if orgChanged && target != nil {
+			isMember, err := txSvc.ValidateOrgMembership(userID, *target)
+			if err != nil {
+				return err
+			}
+			if !isMember {
+				return ErrUnauthorized
+			}
+		}
+
+		// Name collision in the target namespace, ignoring case and the
+		// resource itself.
+		if input.Name != resource.Name || moved {
+			var count int64
+			if err := namespaceNameScope(tx.Model(&models.NomadResource{}), input.Name, targetUserID, target).
+				Where("id <> ?", id).Count(&count).Error; err != nil {
+				return fmt.Errorf("failed to check name: %w", err)
+			}
+			if count > 0 {
+				return ErrDuplicateName
+			}
+			if err := purgeDeletedName(tx, input.Name, targetUserID, target); err != nil {
+				return err
+			}
+		}
+
+		result = UpdateResult{
+			Transferred: moved,
+			FromOrgID:   resource.OrganizationID,
+			ToOrgID:     target,
+			FromUserID:  resource.UserID,
+			ToUserID:    targetUserID,
+		}
+
+		resource.Name = input.Name
+		resource.Type = models.ResourceType(input.Type)
+		resource.OrganizationID = target
+		resource.UserID = targetUserID
+		resource.Description = input.Description
+		resource.RepositoryURL = input.RepositoryURL
+		resource.FilePath = input.FilePath
+		resource.License = input.License
+
+		tags, err := txSvc.resolveTags(names)
+		if err != nil {
+			return err
+		}
 		if err := tx.Model(&resource).Association("Tags").Replace(tags); err != nil {
 			return fmt.Errorf("failed to update tags: %w", err)
 		}
 		if err := tx.Save(&resource).Error; err != nil {
+			if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == pgUniqueViolationSQL {
+				return ErrDuplicateName
+			}
 			return fmt.Errorf("failed to save resource: %w", err)
 		}
 		return nil
@@ -341,7 +380,6 @@ func (s *ResourceService) UpdateResource(id uint, input UpdateInput, userID uint
 	if err != nil {
 		return UpdateResult{}, err
 	}
-
 	return result, nil
 }
 

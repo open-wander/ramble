@@ -591,7 +591,7 @@ func TestRemoveOrgMemberAPI(t *testing.T) {
 		{"no token", "", f.path(f.member.Username), 401, "unauthorized"},
 		{"read scope", f.ownerR, f.path(f.member.Username), 403, "insufficient_scope"},
 		{"unverified email", f.unvW, f.path(f.member.Username), 403, "email_unverified"},
-		{"member", f.memberW, f.path(f.member.Username), 403, "forbidden"},
+		{"member removing another", f.memberW, f.path(f.owner.Username), 403, "forbidden"},
 		{"non-member", f.outW, f.path(f.member.Username), 403, "forbidden"},
 		{"unknown org", f.ownerW, "/v1/orgs/" + uniqueName(t, "nope") + "/members/x", 404, "not_found"},
 		{"unknown user", f.ownerW, f.path("nobody-x"), 404, "not_found"},

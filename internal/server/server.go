@@ -368,6 +368,7 @@ func registerRoutes(app *fiber.App) {
 	app.Post("/orgs/:orgname/update", handlers.RequireAuth, handlers.RequireVerifiedEmail, handlers.RequireOrgOwner, handlers.PostUpdateOrg)
 	app.Post("/orgs/:orgname/delete", handlers.RequireAuth, handlers.RequireVerifiedEmail, handlers.RequireOrgOwner, handlers.PostDeleteOrg)
 	app.Post("/orgs/:orgname/members/add", handlers.RequireAuth, handlers.RequireVerifiedEmail, handlers.RequireOrgOwner, handlers.PostAddMember)
+	app.Post("/orgs/:orgname/leave", handlers.RequireAuth, handlers.PostLeaveOrg)
 	app.Post("/orgs/:orgname/members/:member_id<int>/remove", handlers.RequireAuth, handlers.RequireVerifiedEmail, handlers.RequireOrgOwner, handlers.PostRemoveMember)
 
 	// OAuth Routes
