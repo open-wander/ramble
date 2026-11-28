@@ -74,13 +74,20 @@ func TestRegisterRoutes_TopLevelSegmentsAreReserved(t *testing.T) {
 	}
 }
 
-// TestRegisterRoutes_TokenWritesRequireVerifiedEmail fails when creating or
-// revoking an API token stops requiring a logged-in user with a verified email.
+// TestRegisterRoutes_TokenWritesRequireVerifiedEmail fails when creating an API
+// token stops requiring a logged-in user with a verified email, or when
+// revoking one starts requiring a verified email (a user whose verification
+// was cleared must still be able to revoke).
 func TestRegisterRoutes_TokenWritesRequireVerifiedEmail(t *testing.T) {
 	app := fiber.New()
 	registerRoutes(app)
 
 	ptr := func(h fiber.Handler) uintptr { return reflect.ValueOf(h).Pointer() }
+	// route -> whether RequireVerifiedEmail must be present
+	wantVerified := map[string]bool{
+		"POST /settings/tokens":            true,
+		"DELETE /settings/tokens/:id<int>": false,
+	}
 	want := map[string]bool{
 		"POST /settings/tokens":            false,
 		"DELETE /settings/tokens/:id<int>": false,
@@ -99,8 +106,8 @@ func TestRegisterRoutes_TokenWritesRequireVerifiedEmail(t *testing.T) {
 				verified = true
 			}
 		}
-		if !auth || !verified {
-			t.Errorf("%s: RequireAuth=%v RequireVerifiedEmail=%v, want both", key, auth, verified)
+		if !auth || verified != wantVerified[key] {
+			t.Errorf("%s: RequireAuth=%v RequireVerifiedEmail=%v, want RequireAuth=true RequireVerifiedEmail=%v", key, auth, verified, wantVerified[key])
 		}
 		want[key] = true
 	}

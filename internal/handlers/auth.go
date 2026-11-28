@@ -530,6 +530,10 @@ func GetResetPassword(c *fiber.Ctx) error {
 	}), "layouts/main")
 }
 
+// errResetLinkUsed reports that the reset link was used, expired or replaced
+// between the lookup and the conditional update that consumes it.
+var errResetLinkUsed = errors.New("reset link no longer valid")
+
 func PostResetPassword(c *fiber.Ctx) error {
 	token := c.FormValue("token")
 	password := c.FormValue("password")
@@ -558,23 +562,32 @@ func PostResetPassword(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusBadRequest).SendString("This link is no longer valid. Request a new one.")
 	}
 
-	// Mark token as used IMMEDIATELY (TOCTOU protection: prevents race condition)
-	now := time.Now()
-	user.ResetTokenUsedAt = &now
-	if err := reqDB(c).Save(&user).Error; err != nil {
-		return c.Status(fiber.StatusInternalServerError).SendString("Failed to process request")
-	}
-
-	// Now safe to process password change
+	// Hash before the transaction so the row lock is held only briefly.
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).SendString("Could not hash password")
 	}
 
-	// Update the password and revoke the user's API tokens in one transaction.
-	// PasswordChangedAt invalidates web sessions; tokens need explicit revocation.
+	// Mark the link used, change the password and revoke the user's API tokens
+	// in one transaction. The conditional UPDATE is the single-use guard: a
+	// concurrent reset with the same link waits on the row lock, re-checks the
+	// condition and affects no row. PasswordChangedAt invalidates web sessions;
+	// tokens need explicit revocation.
 	var revoked int64
+	now := time.Now()
 	err = reqDB(c).Transaction(func(tx *gorm.DB) error {
+		res := tx.Model(&models.User{}).Where(
+			"id = ? AND reset_token = ? AND reset_token_used_at IS NULL AND reset_token_expires > ?",
+			user.ID, hashedTokenStr, now,
+		).Update("reset_token_used_at", now)
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected != 1 {
+			return errResetLinkUsed
+		}
+		// Save writes every column, so carry the used marker set above.
+		user.ResetTokenUsedAt = &now
 		user.PasswordHash = string(hashedPassword)
 		user.PasswordChangedAt = time.Now()
 		user.ResetToken = "" // Clear token
@@ -588,6 +601,12 @@ func PostResetPassword(c *fiber.Ctx) error {
 		revoked = n
 		return nil
 	})
+	if errors.Is(err, errResetLinkUsed) {
+		AuditLog(c, "auth.password_reset_failed", "user", 0, "", map[string]any{
+			"reason": "invalid_expired_or_used_token",
+		})
+		return c.Status(fiber.StatusBadRequest).SendString("This link is no longer valid. Request a new one.")
+	}
 	if err != nil {
 		logger.FromContext(c.UserContext()).Error("auth.reset_save_failed",
 			logger.Err(err), slog.Uint64("user_id", uint64(user.ID)))
