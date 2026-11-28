@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"rmbl/internal/database"
 	"rmbl/internal/models"
+	"rmbl/internal/services/resource"
 	"strings"
 	"testing"
 
@@ -370,6 +371,45 @@ func TestPostNewResource_WithTags(t *testing.T) {
 	err = database.DB.Preload("Tags").Where("name = ?", "tagged-pack").First(&resource).Error
 	assert.NoError(t, err)
 	assert.Len(t, resource.Tags, 3)
+}
+
+func TestPostNewResource_TooManyTags(t *testing.T) {
+	defer cleanupTestData(t)
+
+	user := createTestUser(t, "tagflood")
+	app := setupTestApp()
+	app.Use(func(c *fiber.Ctx) error {
+		sess, _ := Store.Get(c)
+		sess.Set("user_id", user.ID)
+		_ = sess.Save()
+		c.Locals("UserID", user.ID)
+		c.Locals("User", user)
+		return c.Next()
+	})
+	app.Post("/new", PostNewResource)
+
+	post := func(tags []string) (int, string) {
+		form := url.Values{
+			"name": {"flood-pack"}, "type": {"pack"}, "version": {"v1.0.0"}, "license": {"MIT"},
+			"repository_url": {"https://github.com/test/x"}, "tags": {strings.Join(tags, ",")},
+		}
+		req := httptest.NewRequest("POST", "/new", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		resp, err := app.Test(req, -1)
+		require.NoError(t, err)
+		body, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(body)
+	}
+
+	status, body := post(manyTags(resource.MaxTags + 1))
+	assert.Equal(t, 400, status, body)
+	assert.Contains(t, body, "at most 10 tags")
+	var n int64
+	require.NoError(t, database.DB.Model(&models.NomadResource{}).Where("name = ?", "flood-pack").Count(&n).Error)
+	assert.EqualValues(t, 0, n)
+
+	status, body = post(manyTags(resource.MaxTags))
+	assert.Equal(t, 200, status, body)
 }
 
 func TestGetRawResourceVersion(t *testing.T) {

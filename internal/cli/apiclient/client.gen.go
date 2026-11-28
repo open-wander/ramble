@@ -694,7 +694,7 @@ type ClientInterface interface {
 
 	// CreateResourceWithBody Create a resource
 	//
-	// Create a pack or job in the caller's personal namespace or in an organization the caller belongs to. Needs a write token. The response is the only one that includes webhook_secret.
+	// Create a pack or job in the caller's personal namespace or in an organization the caller belongs to. Needs a write token. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates, at most 10 tags; anything else is answered with 422 invalid_tags. The response is the only one that includes webhook_secret.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -703,7 +703,7 @@ type ClientInterface interface {
 
 	// CreateResource Create a resource
 	//
-	// Create a pack or job in the caller's personal namespace or in an organization the caller belongs to. Needs a write token. The response is the only one that includes webhook_secret.
+	// Create a pack or job in the caller's personal namespace or in an organization the caller belongs to. Needs a write token. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates, at most 10 tags; anything else is answered with 422 invalid_tags. The response is the only one that includes webhook_secret.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -726,7 +726,7 @@ type ClientInterface interface {
 
 	// UpdateResourceWithBody Update a resource
 	//
-	// Change description, repository_url, file_path, license or tags of a pack or job. Omitted and null fields stay unchanged; an empty string clears description and file_path, an empty license becomes "Unknown" and an empty tags list removes all tags. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates; anything else is answered with 422 invalid_tags. name, type and namespace cannot be changed and are answered with 422 immutable_field. Organization members may edit. Needs a write token.
+	// Change description, repository_url, file_path, license or tags of a pack or job. Omitted and null fields stay unchanged; an empty string clears description and file_path, an empty license becomes "Unknown" and an empty tags list removes all tags. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates, at most 10 tags; anything else is answered with 422 invalid_tags. name, type and namespace cannot be changed and are answered with 422 immutable_field. Organization members may edit. Needs a write token.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -735,7 +735,7 @@ type ClientInterface interface {
 
 	// UpdateResource Update a resource
 	//
-	// Change description, repository_url, file_path, license or tags of a pack or job. Omitted and null fields stay unchanged; an empty string clears description and file_path, an empty license becomes "Unknown" and an empty tags list removes all tags. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates; anything else is answered with 422 invalid_tags. name, type and namespace cannot be changed and are answered with 422 immutable_field. Organization members may edit. Needs a write token.
+	// Change description, repository_url, file_path, license or tags of a pack or job. Omitted and null fields stay unchanged; an empty string clears description and file_path, an empty license becomes "Unknown" and an empty tags list removes all tags. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates, at most 10 tags; anything else is answered with 422 invalid_tags. name, type and namespace cannot be changed and are answered with 422 immutable_field. Organization members may edit. Needs a write token.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -1130,7 +1130,7 @@ func (c *Client) SearchRegistries(ctx context.Context, params *SearchRegistriesP
 
 // CreateResourceWithBody Create a resource
 //
-// Create a pack or job in the caller's personal namespace or in an organization the caller belongs to. Needs a write token. The response is the only one that includes webhook_secret.
+// Create a pack or job in the caller's personal namespace or in an organization the caller belongs to. Needs a write token. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates, at most 10 tags; anything else is answered with 422 invalid_tags. The response is the only one that includes webhook_secret.
 //
 // Takes any type of body and a specified content type.
 //
@@ -1149,7 +1149,7 @@ func (c *Client) CreateResourceWithBody(ctx context.Context, contentType string,
 
 // CreateResource Create a resource
 //
-// Create a pack or job in the caller's personal namespace or in an organization the caller belongs to. Needs a write token. The response is the only one that includes webhook_secret.
+// Create a pack or job in the caller's personal namespace or in an organization the caller belongs to. Needs a write token. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates, at most 10 tags; anything else is answered with 422 invalid_tags. The response is the only one that includes webhook_secret.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -1202,7 +1202,7 @@ func (c *Client) GetResource(ctx context.Context, id int, reqEditors ...RequestE
 
 // UpdateResourceWithBody Update a resource
 //
-// Change description, repository_url, file_path, license or tags of a pack or job. Omitted and null fields stay unchanged; an empty string clears description and file_path, an empty license becomes "Unknown" and an empty tags list removes all tags. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates; anything else is answered with 422 invalid_tags. name, type and namespace cannot be changed and are answered with 422 immutable_field. Organization members may edit. Needs a write token.
+// Change description, repository_url, file_path, license or tags of a pack or job. Omitted and null fields stay unchanged; an empty string clears description and file_path, an empty license becomes "Unknown" and an empty tags list removes all tags. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates, at most 10 tags; anything else is answered with 422 invalid_tags. name, type and namespace cannot be changed and are answered with 422 immutable_field. Organization members may edit. Needs a write token.
 //
 // Takes any type of body and a specified content type.
 //
@@ -1221,7 +1221,7 @@ func (c *Client) UpdateResourceWithBody(ctx context.Context, id int, contentType
 
 // UpdateResource Update a resource
 //
-// Change description, repository_url, file_path, license or tags of a pack or job. Omitted and null fields stay unchanged; an empty string clears description and file_path, an empty license becomes "Unknown" and an empty tags list removes all tags. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates; anything else is answered with 422 invalid_tags. name, type and namespace cannot be changed and are answered with 422 immutable_field. Organization members may edit. Needs a write token.
+// Change description, repository_url, file_path, license or tags of a pack or job. Omitted and null fields stay unchanged; an empty string clears description and file_path, an empty license becomes "Unknown" and an empty tags list removes all tags. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates, at most 10 tags; anything else is answered with 422 invalid_tags. name, type and namespace cannot be changed and are answered with 422 immutable_field. Organization members may edit. Needs a write token.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -2679,7 +2679,7 @@ type ClientWithResponsesInterface interface {
 
 	// CreateResourceWithBodyWithResponse Create a resource
 	//
-	// Create a pack or job in the caller's personal namespace or in an organization the caller belongs to. Needs a write token. The response is the only one that includes webhook_secret.
+	// Create a pack or job in the caller's personal namespace or in an organization the caller belongs to. Needs a write token. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates, at most 10 tags; anything else is answered with 422 invalid_tags. The response is the only one that includes webhook_secret.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -2688,7 +2688,7 @@ type ClientWithResponsesInterface interface {
 
 	// CreateResourceWithResponse Create a resource
 	//
-	// Create a pack or job in the caller's personal namespace or in an organization the caller belongs to. Needs a write token. The response is the only one that includes webhook_secret.
+	// Create a pack or job in the caller's personal namespace or in an organization the caller belongs to. Needs a write token. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates, at most 10 tags; anything else is answered with 422 invalid_tags. The response is the only one that includes webhook_secret.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -2715,7 +2715,7 @@ type ClientWithResponsesInterface interface {
 
 	// UpdateResourceWithBodyWithResponse Update a resource
 	//
-	// Change description, repository_url, file_path, license or tags of a pack or job. Omitted and null fields stay unchanged; an empty string clears description and file_path, an empty license becomes "Unknown" and an empty tags list removes all tags. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates; anything else is answered with 422 invalid_tags. name, type and namespace cannot be changed and are answered with 422 immutable_field. Organization members may edit. Needs a write token.
+	// Change description, repository_url, file_path, license or tags of a pack or job. Omitted and null fields stay unchanged; an empty string clears description and file_path, an empty license becomes "Unknown" and an empty tags list removes all tags. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates, at most 10 tags; anything else is answered with 422 invalid_tags. name, type and namespace cannot be changed and are answered with 422 immutable_field. Organization members may edit. Needs a write token.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -2724,7 +2724,7 @@ type ClientWithResponsesInterface interface {
 
 	// UpdateResourceWithResponse Update a resource
 	//
-	// Change description, repository_url, file_path, license or tags of a pack or job. Omitted and null fields stay unchanged; an empty string clears description and file_path, an empty license becomes "Unknown" and an empty tags list removes all tags. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates; anything else is answered with 422 invalid_tags. name, type and namespace cannot be changed and are answered with 422 immutable_field. Organization members may edit. Needs a write token.
+	// Change description, repository_url, file_path, license or tags of a pack or job. Omitted and null fields stay unchanged; an empty string clears description and file_path, an empty license becomes "Unknown" and an empty tags list removes all tags. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates, at most 10 tags; anything else is answered with 422 invalid_tags. name, type and namespace cannot be changed and are answered with 422 immutable_field. Organization members may edit. Needs a write token.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -4948,7 +4948,7 @@ func (c *ClientWithResponses) SearchRegistriesWithResponse(ctx context.Context, 
 
 // CreateResourceWithBodyWithResponse Create a resource
 //
-// Create a pack or job in the caller's personal namespace or in an organization the caller belongs to. Needs a write token. The response is the only one that includes webhook_secret.
+// Create a pack or job in the caller's personal namespace or in an organization the caller belongs to. Needs a write token. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates, at most 10 tags; anything else is answered with 422 invalid_tags. The response is the only one that includes webhook_secret.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -4963,7 +4963,7 @@ func (c *ClientWithResponses) CreateResourceWithBodyWithResponse(ctx context.Con
 
 // CreateResourceWithResponse Create a resource
 //
-// Create a pack or job in the caller's personal namespace or in an organization the caller belongs to. Needs a write token. The response is the only one that includes webhook_secret.
+// Create a pack or job in the caller's personal namespace or in an organization the caller belongs to. Needs a write token. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates, at most 10 tags; anything else is answered with 422 invalid_tags. The response is the only one that includes webhook_secret.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -5008,7 +5008,7 @@ func (c *ClientWithResponses) GetResourceWithResponse(ctx context.Context, id in
 
 // UpdateResourceWithBodyWithResponse Update a resource
 //
-// Change description, repository_url, file_path, license or tags of a pack or job. Omitted and null fields stay unchanged; an empty string clears description and file_path, an empty license becomes "Unknown" and an empty tags list removes all tags. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates; anything else is answered with 422 invalid_tags. name, type and namespace cannot be changed and are answered with 422 immutable_field. Organization members may edit. Needs a write token.
+// Change description, repository_url, file_path, license or tags of a pack or job. Omitted and null fields stay unchanged; an empty string clears description and file_path, an empty license becomes "Unknown" and an empty tags list removes all tags. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates, at most 10 tags; anything else is answered with 422 invalid_tags. name, type and namespace cannot be changed and are answered with 422 immutable_field. Organization members may edit. Needs a write token.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -5023,7 +5023,7 @@ func (c *ClientWithResponses) UpdateResourceWithBodyWithResponse(ctx context.Con
 
 // UpdateResourceWithResponse Update a resource
 //
-// Change description, repository_url, file_path, license or tags of a pack or job. Omitted and null fields stay unchanged; an empty string clears description and file_path, an empty license becomes "Unknown" and an empty tags list removes all tags. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates; anything else is answered with 422 invalid_tags. name, type and namespace cannot be changed and are answered with 422 immutable_field. Organization members may edit. Needs a write token.
+// Change description, repository_url, file_path, license or tags of a pack or job. Omitted and null fields stay unchanged; an empty string clears description and file_path, an empty license becomes "Unknown" and an empty tags list removes all tags. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates, at most 10 tags; anything else is answered with 422 invalid_tags. name, type and namespace cannot be changed and are answered with 422 immutable_field. Organization members may edit. Needs a write token.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //

@@ -15,6 +15,7 @@ import (
 
 	"rmbl/internal/database"
 	"rmbl/internal/models"
+	"rmbl/internal/services/resource"
 )
 
 func editApp(user models.User) *fiber.App {
@@ -170,4 +171,29 @@ func TestEditResource_OtherUsersPersonalResource(t *testing.T) {
 	var got models.NomadResource
 	require.NoError(t, database.DB.First(&got, res.ID).Error)
 	assert.Equal(t, victim.ID, got.UserID)
+}
+
+func TestEditResource_TooManyTags(t *testing.T) {
+	defer cleanupTestData(t)
+	user := createTestUser(t, "tagedit")
+	res := orgResource(t, "tagedit-res", user.ID, nil)
+	app := editApp(user)
+
+	form := editForm(res)
+	form.Set("tags", "keep-1,keep-2")
+	require.Equal(t, 200, postEdit(t, app, res, form))
+
+	form.Set("tags", strings.Join(manyTags(resource.MaxTags+1), ","))
+	req := httptest.NewRequest("POST", fmt.Sprintf("/resource/%d/edit", res.ID), strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	resp, err := app.Test(req, -1)
+	require.NoError(t, err)
+	assert.Equal(t, 400, resp.StatusCode)
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	assert.Contains(t, string(body), "at most 10 tags")
+
+	var got models.NomadResource
+	require.NoError(t, database.DB.Preload("Tags").First(&got, res.ID).Error)
+	assert.Len(t, got.Tags, 2)
 }

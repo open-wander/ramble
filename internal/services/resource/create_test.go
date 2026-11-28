@@ -156,7 +156,7 @@ func TestCreateResource_TrimsVersion(t *testing.T) {
 }
 
 func TestIsInputError(t *testing.T) {
-	for _, e := range []error{ErrInvalidName, ErrInvalidType, ErrInvalidRepositoryURL, ErrInvalidVersion, ErrDuplicateName} {
+	for _, e := range []error{ErrInvalidName, ErrInvalidType, ErrInvalidRepositoryURL, ErrInvalidVersion, ErrInvalidTags, ErrDuplicateName} {
 		assert.True(t, IsInputError(fmt.Errorf("wrapped: %w", e)), e.Error())
 	}
 	for _, e := range []error{ErrNotOrgMember, ErrOrgNotFound, errors.New("could not create resource: db down")} {

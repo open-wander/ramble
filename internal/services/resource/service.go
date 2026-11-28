@@ -25,14 +25,27 @@ const (
 	maxTagLen = 20
 )
 
+// MaxTags is the most tags one resource can have. The API and the web forms
+// both refuse a longer list instead of truncating it.
+const MaxTags = 10
+
+// maxTagsInputLen bounds the raw comma-separated web input in bytes: MaxTags
+// tags of maxTagLen plus a separator and a little padding each.
+const maxTagsInputLen = MaxTags * (maxTagLen + 2)
+
 // maxQuotedTagRunes caps how much of a rejected tag an error message echoes.
 const maxQuotedTagRunes = 32
 
 // ValidateCanonicalTags reports whether every tag is already in its stored
 // form: lowercase, 2-20 characters of a-z, 0-9 and dash, each tag once. It
-// never normalises; the web form does that through resolveTags. The returned
-// error wraps ErrInvalidTags and names the first offending tag.
+// never normalises; the web form does that through normaliseTags. The
+// list holds at most MaxTags tags. The returned error wraps ErrInvalidTags;
+// the count is checked first, so an oversized list is refused without any
+// per-tag work, and otherwise it names the first offending tag.
 func ValidateCanonicalTags(tags []string) error {
+	if len(tags) > MaxTags {
+		return fmt.Errorf("%w: at most %d tags", ErrInvalidTags, MaxTags)
+	}
 	seen := make(map[string]struct{}, len(tags))
 	for _, t := range tags {
 		shown := t
@@ -231,6 +244,12 @@ func (s *ResourceService) UpdateResource(id uint, input UpdateInput, userID uint
 		return result, ErrInvalidRepositoryURL
 	}
 
+	// Refuse a bad tag list before any further database work.
+	names, err := normaliseTags(input.Tags)
+	if err != nil {
+		return result, err
+	}
+
 	var resource models.NomadResource
 	if err := s.db.First(&resource, id).Error; err != nil {
 		return result, ErrResourceNotFound
@@ -305,7 +324,10 @@ func (s *ResourceService) UpdateResource(id uint, input UpdateInput, userID uint
 	resource.License = input.License
 
 	// Update tags
-	tags := s.resolveTags(input.Tags)
+	tags, err := s.resolveTags(names)
+	if err != nil {
+		return UpdateResult{}, err
+	}
 
 	err = s.db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Model(&resource).Association("Tags").Replace(tags); err != nil {

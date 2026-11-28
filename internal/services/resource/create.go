@@ -81,23 +81,45 @@ func detectLicense(body string) string {
 	return license
 }
 
-// resolveTags normalises a comma-separated tag string and returns the stored
-// tags, creating missing ones. Invalid tags are skipped.
-func (s *ResourceService) resolveTags(tags string) []models.Tag {
-	var out []models.Tag
-	if tags == "" {
-		return out
+// normaliseTags splits a comma-separated tag string into stored tag names:
+// trimmed, lowercased and de-duplicated in first-seen order. Invalid pieces
+// are skipped. It wraps ErrInvalidTags when the input is oversized or holds
+// more than MaxTags valid tags, before any database work.
+func normaliseTags(raw string) ([]string, error) {
+	if len(raw) > maxTagsInputLen {
+		return nil, fmt.Errorf("%w: tags input is longer than %d characters", ErrInvalidTags, maxTagsInputLen)
 	}
-	for tn := range strings.SplitSeq(tags, ",") {
+	var out []string
+	seen := make(map[string]struct{})
+	for tn := range strings.SplitSeq(raw, ",") {
 		tn = strings.ToLower(strings.TrimSpace(tn))
 		if len(tn) < minTagLen || len(tn) > maxTagLen || !tagRegex.MatchString(tn) {
 			continue
 		}
+		if _, dup := seen[tn]; dup {
+			continue
+		}
+		if len(out) == MaxTags {
+			return nil, fmt.Errorf("%w: at most %d tags", ErrInvalidTags, MaxTags)
+		}
+		seen[tn] = struct{}{}
+		out = append(out, tn)
+	}
+	return out, nil
+}
+
+// resolveTags returns the stored tags for already normalised names, creating
+// missing ones.
+func (s *ResourceService) resolveTags(names []string) ([]models.Tag, error) {
+	out := make([]models.Tag, 0, len(names))
+	for _, name := range names {
 		var tag models.Tag
-		s.db.Where(models.Tag{Name: tn}).FirstOrCreate(&tag)
+		if err := s.db.Where(models.Tag{Name: name}).FirstOrCreate(&tag).Error; err != nil {
+			return nil, fmt.Errorf("could not resolve tag: %w", err)
+		}
 		out = append(out, tag)
 	}
-	return out
+	return out, nil
 }
 
 // namespaceNameScope restricts q to resources named name (case-insensitive:
@@ -162,7 +184,7 @@ func purgeIDs(tx *gorm.DB, ids []uint) error {
 // IsInputError reports whether err is a rejection of the caller's input
 // (validation or a duplicate name) rather than a server fault.
 func IsInputError(err error) bool {
-	for _, e := range []error{ErrInvalidName, ErrInvalidType, ErrInvalidRepositoryURL, ErrInvalidVersion, ErrDuplicateName} {
+	for _, e := range []error{ErrInvalidName, ErrInvalidType, ErrInvalidRepositoryURL, ErrInvalidVersion, ErrInvalidTags, ErrDuplicateName} {
 		if errors.Is(err, e) {
 			return true
 		}
@@ -176,6 +198,10 @@ func IsInputError(err error) bool {
 func (s *ResourceService) CreateResource(input CreateInput, userID uint, orgID *uint) (*models.NomadResource, error) {
 	input.Version = strings.TrimSpace(input.Version)
 	if err := validateCreateInput(input); err != nil {
+		return nil, err
+	}
+	tagNames, err := normaliseTags(input.Tags)
+	if err != nil {
 		return nil, err
 	}
 
@@ -256,7 +282,11 @@ func (s *ResourceService) CreateResource(input CreateInput, userID uint, orgID *
 		if err := purgeDeletedName(tx, input.Name, userID, orgID); err != nil {
 			return err
 		}
-		resource.Tags = (&ResourceService{db: tx}).resolveTags(input.Tags)
+		tags, err := (&ResourceService{db: tx}).resolveTags(tagNames)
+		if err != nil {
+			return err
+		}
+		resource.Tags = tags
 		if err := tx.Create(&resource).Error; err != nil {
 			if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == pgUniqueViolationSQL {
 				return ErrDuplicateName

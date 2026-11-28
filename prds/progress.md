@@ -1273,3 +1273,11 @@ PATTERN: provider - tfplugindocs needs a real terraform binary (an OpenTofu shim
 
 - RevokeAllForUser in the apitoken service; the reset handler runs the password save and the revocation in one transaction, audit and flash after commit (AuditLog writes through database.DB, never inside the tx).
 - Review MINOR: the flash wording and the 500 path have no test. Mutations caught: skipping the revoke, dropping the revoked_at IS NULL filter, dropping the user_id filter. A pre-existing race in marking a reset link used went to 18.7.
+
+## 2026-11-28 - 18.5: resource tag count capped
+
+- MaxTags = 10. ValidateCanonicalTags checks the count before any per-tag work (API 422 invalid_tags on POST and PATCH). The web forms share normaliseTags: a 220-byte raw-input bound before splitting, de-duplication, then the count cap; ErrInvalidTags is now an input error, so the web create path answers 400 with the message instead of 500.
+- resolveTags returns its FirstOrCreate error instead of dropping it. On web edit it still runs before the update transaction (pre-existing).
+- Review MINOR, fixed: the raw-length boundary row did not test the boundary, and the oversized-input error now says the input is too long rather than "at most 10 tags".
+- PATTERN: [tests] - a test row named for a boundary must sit on it; mutation-check both sides of every length guard.
+- PATTERN: [release] - a new cap on existing data can lock owners out of edits; check live rows over the cap before release.

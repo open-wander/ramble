@@ -14,6 +14,7 @@ import (
 
 	"rmbl/internal/database"
 	"rmbl/internal/models"
+	"rmbl/internal/services/resource"
 )
 
 func sendJSON(t *testing.T, app *fiber.App, method, token, path, body string) (int, string) {
@@ -320,6 +321,14 @@ func TestCreateResourceAPI_ReusesDeletedName(t *testing.T) {
 	assert.Equal(t, 409, status, body)
 }
 
+func manyTags(n int) []string {
+	out := make([]string, n)
+	for i := range out {
+		out[i] = fmt.Sprintf("many-%d", i)
+	}
+	return out
+}
+
 var badTagCases = []struct {
 	name string
 	tags []string
@@ -330,6 +339,7 @@ var badTagCases = []struct {
 	{"space", []string{"bad tag"}},
 	{"too long", []string{strings.Repeat("a", 21)}},
 	{"duplicate", []string{"db", "db"}},
+	{"too many", manyTags(resource.MaxTags + 1)},
 }
 
 func countTagRows(t *testing.T) int64 {

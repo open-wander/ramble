@@ -36,6 +36,14 @@ func (s *ResourceService) PatchResource(id, userID uint, in PatchInput) error {
 		}
 	}
 
+	var tagNames []string
+	if in.Tags != nil {
+		var err error
+		if tagNames, err = normaliseTags(strings.Join(*in.Tags, ",")); err != nil {
+			return err
+		}
+	}
+
 	// updated_at keeps the statement non-empty for a tags-only or empty patch.
 	cols := map[string]any{"updated_at": gorm.Expr("NOW()")}
 	if in.Description != nil {
@@ -57,7 +65,10 @@ func (s *ResourceService) PatchResource(id, userID uint, in PatchInput) error {
 
 	return s.db.Transaction(func(tx *gorm.DB) error {
 		if in.Tags != nil {
-			tags := (&ResourceService{db: tx}).resolveTags(strings.Join(*in.Tags, ","))
+			tags, err := (&ResourceService{db: tx}).resolveTags(tagNames)
+			if err != nil {
+				return err
+			}
 			if err := tx.Model(&models.NomadResource{ID: id}).Association("Tags").Replace(tags); err != nil {
 				return fmt.Errorf("failed to update tags: %w", err)
 			}
