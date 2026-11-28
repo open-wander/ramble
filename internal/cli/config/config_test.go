@@ -142,18 +142,21 @@ func TestGetDefaultURL(t *testing.T) {
 }
 
 func TestTokenFor(t *testing.T) {
-	cfg := &Config{Registries: map[string]Registry{
+	cfg := &Config{DefaultRegistry: "a", Registries: map[string]Registry{
 		"a": {URL: "https://a.example", Token: "stored"},
 		"b": {URL: "https://b.example"},
+		"c": {URL: "https://c.example", Token: "storedc"},
 	}}
 	tests := []struct {
 		name, env, reg, want string
 	}{
 		{"stored", "", "a", "stored"},
-		{"env overrides stored", "fromenv", "a", "fromenv"},
-		{"env without stored", "fromenv", "b", "fromenv"},
+		{"default registry env overrides stored", "fromenv", "a", "fromenv"},
+		{"non-default registry ignores env, uses stored", "fromenv", "c", "storedc"},
+		{"non-default registry ignores env, no stored", "fromenv", "b", ""},
 		{"none", "", "b", ""},
 		{"unknown registry", "", "zzz", ""},
+		{"unknown registry ignores env", "fromenv", "zzz", ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -161,6 +164,13 @@ func TestTokenFor(t *testing.T) {
 			assert.Equal(t, tt.want, cfg.TokenFor(tt.reg))
 		})
 	}
+}
+
+func TestTokenForNoDefaultIgnoresEnv(t *testing.T) {
+	cfg := &Config{Registries: map[string]Registry{"": {Token: "x"}, "a": {URL: "https://a.example"}}}
+	t.Setenv(EnvToken, "fromenv")
+	assert.Equal(t, "", cfg.TokenFor("a"))
+	assert.Equal(t, "x", cfg.TokenFor(""))
 }
 
 func TestSetAndClearToken(t *testing.T) {

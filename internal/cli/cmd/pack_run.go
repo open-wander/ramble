@@ -201,7 +201,7 @@ func runPackRun(cmd *cobra.Command, args []string) error {
 	}
 
 	if runDryRun {
-		fmt.Println(result)
+		fmt.Println(pack.PrintableText(result))
 		return nil
 	}
 

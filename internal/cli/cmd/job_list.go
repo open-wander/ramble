@@ -74,13 +74,10 @@ func runJobList(cmd *cobra.Command, args []string) error {
 	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(w, "NAME\tDESCRIPTION")
 	for _, j := range jobs {
-		desc := j.Description
-		if len(desc) > 50 {
-			desc = desc[:47] + "..."
-		}
-		fullName := j.Name
+		desc := truncateRunes(pack.Printable(j.Description), 50)
+		fullName := pack.Printable(j.Name)
 		if j.Namespace != "" {
-			fullName = j.Namespace + "/" + j.Name
+			fullName = pack.Printable(j.Namespace) + "/" + fullName
 		}
 		fmt.Fprintf(w, "%s\t%s\n", fullName, desc)
 	}

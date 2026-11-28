@@ -272,6 +272,24 @@ func TestNoTokenIsAClearError(t *testing.T) {
 	assert.Empty(t, f.requests)
 }
 
+func TestEnvTokenNotUsedForNonDefaultRegistry(t *testing.T) {
+	f := newFakeRegistry(t)
+	other := newFakeRegistry(t)
+	setupAuth(t, f.URL)
+	cfg, err := config.Load()
+	require.NoError(t, err)
+	cfg.AddRegistry("other", other.URL, "")
+	require.NoError(t, cfg.Save())
+
+	_, _, err = runCLI(t, "", "pack", "publish", "-r", "other", "--repo", "https://x/y", "--version", "v1", "--namespace", "alice", "--name", "n")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "not logged in to other")
+	assert.Contains(t, err.Error(), "ramble login --registry other")
+	assert.NotContains(t, err.Error(), "or set")
+	assert.Empty(t, other.requests)
+	assert.Empty(t, f.requests)
+}
+
 func TestPublishPlainHTTPRefused(t *testing.T) {
 	// The registry host does not exist: the refusal must come before any
 	// connection attempt, so the error is the refusal, not a dial failure.

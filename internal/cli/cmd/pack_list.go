@@ -79,15 +79,21 @@ func runPackList(cmd *cobra.Command, args []string) error {
 	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(w, "NAME\tDESCRIPTION")
 	for _, p := range packs {
-		desc := p.Description
-		if len(desc) > 50 {
-			desc = desc[:47] + "..."
-		}
-		fullName := p.Name
+		desc := truncateRunes(pack.Printable(p.Description), 50)
+		fullName := pack.Printable(p.Name)
 		if p.Namespace != "" {
-			fullName = p.Namespace + "/" + p.Name
+			fullName = pack.Printable(p.Namespace) + "/" + fullName
 		}
 		fmt.Fprintf(w, "%s\t%s\n", fullName, desc)
 	}
 	return w.Flush()
+}
+
+// truncateRunes shortens s to at most n runes, ending in "..." when cut.
+func truncateRunes(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n || n < 3 {
+		return s
+	}
+	return string(r[:n-3]) + "..."
 }

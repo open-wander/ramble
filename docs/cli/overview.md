@@ -49,7 +49,7 @@ The CLI respects standard Nomad environment variables:
 | `NOMAD_CACERT` | Path to CA certificate |
 | `NOMAD_CLIENT_CERT` | Path to client certificate |
 | `NOMAD_CLIENT_KEY` | Path to client key |
-| `RAMBLE_TOKEN` | Ramble API token; overrides the token stored by `ramble login` (see [Authentication](/docs/cli/auth)) |
+| `RAMBLE_TOKEN` | Ramble API token; overrides the token stored by `ramble login` for the default registry only (see [Authentication](/docs/cli/auth)) |
 
 ## Global Flags
 

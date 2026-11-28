@@ -106,7 +106,8 @@ func runPackRender(cmd *cobra.Command, args []string) error {
 		}
 		fmt.Printf("Rendered to %s\n", renderOutput)
 	} else {
-		fmt.Print(result)
+		// The pack may come from a registry cache: strip terminal escapes.
+		fmt.Print(pack.PrintableText(result))
 	}
 
 	return nil

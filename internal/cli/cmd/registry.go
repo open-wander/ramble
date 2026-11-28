@@ -259,7 +259,7 @@ func runRegistryBrowse(cmd *cobra.Command, args []string) error {
 
 	fmt.Println("NAMESPACE")
 	for _, ns := range namespaces {
-		fmt.Println(ns)
+		fmt.Println(pack.Printable(ns))
 	}
 
 	return nil

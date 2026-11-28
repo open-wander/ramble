@@ -63,15 +63,15 @@ func runJobInfo(cmd *cobra.Command, args []string) error {
 		return enc.Encode(detail)
 	}
 
-	fmt.Printf("Name:        %s\n", detail.Name)
-	fmt.Printf("Description: %s\n", detail.Description)
+	fmt.Printf("Name:        %s\n", pack.Printable(detail.Name))
+	fmt.Printf("Description: %s\n", pack.Printable(detail.Description))
 	fmt.Printf("Versions:    %d\n", len(detail.Versions))
 	fmt.Println()
 
 	if len(detail.Versions) > 0 {
 		fmt.Println("Version History:")
 		for _, v := range detail.Versions {
-			fmt.Printf("  - %s\n", v.Version)
+			fmt.Printf("  - %s\n", pack.Printable(v.Version))
 		}
 	}
 
