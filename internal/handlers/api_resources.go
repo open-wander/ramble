@@ -145,7 +145,7 @@ func decodeStrictJSON(body []byte, v any) error {
 
 // CreateResourceAPI godoc
 // @Summary Create a resource
-// @Description Create a pack or job in the caller's personal namespace or in an organization the caller belongs to. Needs a write token. The response is the only one that includes webhook_secret.
+// @Description Create a pack or job in the caller's personal namespace or in an organization the caller belongs to. Needs a write token. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates, at most 10 tags; anything else is answered with 422 invalid_tags. The response is the only one that includes webhook_secret.
 // @Tags resources
 // @Accept json
 // @Produce json
@@ -210,6 +210,8 @@ func CreateResourceAPI(c *fiber.Ctx) error {
 			return APIError(c, fiber.StatusUnprocessableEntity, codeInvalidRepositoryURL, err.Error())
 		case errors.Is(err, resource.ErrInvalidVersion):
 			return APIError(c, fiber.StatusUnprocessableEntity, codeInvalidVersion, err.Error())
+		case errors.Is(err, resource.ErrInvalidTags):
+			return APIError(c, fiber.StatusUnprocessableEntity, codeInvalidTags, err.Error())
 		case errors.Is(err, resource.ErrDuplicateName):
 			return APIError(c, fiber.StatusConflict, codeConflict, err.Error())
 		case errors.Is(err, resource.ErrOrgNotFound), errors.Is(err, resource.ErrNotOrgMember):
@@ -326,7 +328,7 @@ func loadResourceForToken(c *fiber.Ctx) (r *models.NomadResource, ok bool, err e
 
 // UpdateResourceAPI godoc
 // @Summary Update a resource
-// @Description Change description, repository_url, file_path, license or tags of a pack or job. Omitted and null fields stay unchanged; an empty string clears description and file_path, an empty license becomes "Unknown" and an empty tags list removes all tags. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates; anything else is answered with 422 invalid_tags. name, type and namespace cannot be changed and are answered with 422 immutable_field. Organization members may edit. Needs a write token.
+// @Description Change description, repository_url, file_path, license or tags of a pack or job. Omitted and null fields stay unchanged; an empty string clears description and file_path, an empty license becomes "Unknown" and an empty tags list removes all tags. Tags must be lowercase, 2-20 characters of a-z, 0-9 and dash, without duplicates, at most 10 tags; anything else is answered with 422 invalid_tags. name, type and namespace cannot be changed and are answered with 422 immutable_field. Organization members may edit. Needs a write token.
 // @Tags resources
 // @Accept json
 // @Produce json

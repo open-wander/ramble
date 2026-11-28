@@ -86,7 +86,7 @@ The response is `201` with the new resource:
 
 `webhook_secret` is returned only in this response. Store it safely; it is not shown again. The content of the version is fetched in the background after the response.
 
-`tags` must be lowercase, 2-20 characters of `a-z`, `0-9` and `-`, with no duplicates. The API rejects anything else with `422 invalid_tags` instead of normalising it (the web form still normalises). The response lists the stored tags sorted by name.
+`tags` must be lowercase, 2-20 characters of `a-z`, `0-9` and `-`, with no duplicates, and at most 10 tags per resource. The API rejects anything else with `422 invalid_tags` instead of normalising it (the web form still normalises). The response lists the stored tags sorted by name.
 
 | Status | Code | Cause |
 |--------|------|-------|
@@ -101,7 +101,7 @@ The response is `201` with the new resource:
 | 422 | `invalid_type` | `type` is not `pack` or `job` |
 | 422 | `invalid_repository_url` | The URL is not an https URL on an allowed git host |
 | 422 | `invalid_version` | `version` is empty or longer than 64 characters |
-| 422 | `invalid_tags` | A tag is not lowercase 2-20 characters of `a-z`, `0-9` and `-`, or appears twice |
+| 422 | `invalid_tags` | A tag is not lowercase 2-20 characters of `a-z`, `0-9` and `-`, appears twice, or there are more than 10 |
 | 429 | `rate_limited` | Too many requests |
 
 ### Get a Resource
@@ -155,7 +155,7 @@ The response is `200` with the updated resource, in the same shape as `GET /v1/r
 | 404 | `not_found` | The ID does not exist, or the resource was deleted |
 | 422 | `immutable_field` | The body contains `name`, `type` or `namespace` |
 | 422 | `invalid_repository_url` | The URL is not an https URL on an allowed git host |
-| 422 | `invalid_tags` | A tag is not lowercase 2-20 characters of `a-z`, `0-9` and `-`, or appears twice |
+| 422 | `invalid_tags` | A tag is not lowercase 2-20 characters of `a-z`, `0-9` and `-`, appears twice, or there are more than 10 |
 | 429 | `rate_limited` | Write rate limit exceeded |
 
 ### Delete a Resource
