@@ -34,8 +34,10 @@ func CreateOrg(db *gorm.DB, ownerID uint, name, description string) (models.Orga
 
 	org := models.Organization{Name: name, Description: description}
 	err := db.Transaction(func(tx *gorm.DB) error {
+		// Unscoped: a deleted user's name stays reserved, as at sign-up, so an
+		// organisation cannot take over their namespace and pack URLs.
 		var count int64
-		if err := tx.Model(&models.User{}).Where("LOWER(username) = LOWER(?)", name).Count(&count).Error; err != nil {
+		if err := tx.Unscoped().Model(&models.User{}).Where("LOWER(username) = LOWER(?)", name).Count(&count).Error; err != nil {
 			return fmt.Errorf("org: check username: %w", err)
 		}
 		if count > 0 {

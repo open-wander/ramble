@@ -1281,3 +1281,9 @@ PATTERN: provider - tfplugindocs needs a real terraform binary (an OpenTofu shim
 - Review MINOR, fixed: the raw-length boundary row did not test the boundary, and the oversized-input error now says the input is too long rather than "at most 10 tags".
 - PATTERN: [tests] - a test row named for a boundary must sit on it; mutation-check both sides of every length guard.
 - PATTERN: [release] - a new cap on existing data can lock owners out of edits; check live rows over the cap before release.
+
+## 2026-11-28 - 18.6: deleted users keep their namespace
+
+- CreateOrg checked usernames with the default scope, so an admin-deleted (soft-deleted) user's name was free for a new organisation, which then answered that namespace's pack URLs. The check is now Unscoped, matching sign-up and admin rename (nameTaken). API org rename is not possible, so CreateOrg was the only gap.
+- Small enough to do without the subagent pipeline: service and API tests fail without the fix and pass with it.
+- PATTERN: [gorm] - a uniqueness check across a namespace must use Unscoped when the name stays reserved after soft delete; compare with every other check of the same namespace.
