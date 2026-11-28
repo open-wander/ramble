@@ -232,11 +232,8 @@ func GetRegistries(c *fiber.Ctx) error {
 // @Router /v1/registries [get]
 func ListUserRegistriesAPI(c *fiber.Ctx) error {
 	var names []string
-	err := reqDB(c).Table("nomad_resources").
+	err := livePackNamespaces(reqDB(c)).
 		Select("DISTINCT COALESCE(organizations.name, users.username)").
-		Joins("LEFT JOIN users ON users.id = nomad_resources.user_id").
-		Joins("LEFT JOIN organizations ON organizations.id = nomad_resources.organization_id").
-		Where("nomad_resources.type = ?", models.ResourceTypePack).
 		Pluck("coalesce", &names).Error
 
 	if err != nil {
@@ -244,6 +241,22 @@ func ListUserRegistriesAPI(c *fiber.Ctx) error {
 	}
 
 	return c.JSON(fiber.Map{"registries": names})
+}
+
+// livePackNamespaces returns a query over live pack resources joined to their
+// owning namespace. Table() gets no soft-delete scope, so every table is
+// filtered by hand: the join conditions drop a deleted user or organisation,
+// and the owner check requires the namespace that owns the resource to be
+// alive. An organisation resource needs a live organisation (it must not fall
+// back to the creator's username), while a live organisation stays listed when
+// its creator was deleted.
+func livePackNamespaces(db *gorm.DB) *gorm.DB {
+	return db.Table("nomad_resources").
+		Joins("LEFT JOIN users ON users.id = nomad_resources.user_id AND users.deleted_at IS NULL").
+		Joins("LEFT JOIN organizations ON organizations.id = nomad_resources.organization_id AND organizations.deleted_at IS NULL").
+		Where("nomad_resources.type = ?", models.ResourceTypePack).
+		Where("nomad_resources.deleted_at IS NULL").
+		Where("((nomad_resources.organization_id IS NOT NULL AND organizations.id IS NOT NULL) OR (nomad_resources.organization_id IS NULL AND users.id IS NOT NULL))")
 }
 
 // SearchRegistriesAPI godoc
@@ -265,11 +278,8 @@ func SearchRegistriesAPI(c *fiber.Ctx) error {
 
 	searchParam := "%" + escapeLikeString(query) + "%"
 	var names []string
-	err := reqDB(c).Table("nomad_resources").
+	err := livePackNamespaces(reqDB(c)).
 		Select("DISTINCT COALESCE(organizations.name, users.username) as namespace").
-		Joins("LEFT JOIN users ON users.id = nomad_resources.user_id").
-		Joins("LEFT JOIN organizations ON organizations.id = nomad_resources.organization_id").
-		Where("nomad_resources.type = ?", models.ResourceTypePack).
 		Where("COALESCE(organizations.name, users.username) ILIKE ? ESCAPE '\\'", searchParam).
 		Pluck("namespace", &names).Error
 

@@ -20,7 +20,7 @@
     <section class="bg-white dark:bg-gray-800 shadow rounded-lg p-6 mb-8">
         <h2 class="text-lg font-bold text-gray-900 dark:text-white mb-4">Create a token</h2>
         {{if .Unverified}}
-        <p class="text-sm text-yellow-700 dark:text-yellow-400 mb-4">Verify your email address before creating or revoking tokens.</p>
+        <p class="text-sm text-yellow-700 dark:text-yellow-400 mb-4">Verify your email address before creating tokens.</p>
         {{end}}
         {{if .FormError}}
         <div class="text-red-600 text-sm mb-4" role="alert">{{.FormError}}</div>

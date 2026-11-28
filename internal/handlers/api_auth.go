@@ -3,6 +3,7 @@ package handlers
 import (
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"rmbl/internal/models"
@@ -24,6 +25,14 @@ const (
 
 	apiWriteLimit  = 120
 	apiWriteWindow = time.Minute
+
+	// Failed token authentication: 20 per 5 minutes per IP.
+	apiAuthFailLimit  = 20
+	apiAuthFailWindow = 5 * time.Minute
+
+	// /v1 reads: 600 per minute per IP.
+	apiReadLimit  = 600
+	apiReadWindow = time.Minute
 )
 
 // bearerToken extracts the token from an "Authorization: Bearer <token>"
@@ -141,8 +150,9 @@ func APIOrgForbidden(c *fiber.Ctx) error {
 	return APIError(c, fiber.StatusForbidden, codeForbidden, "token is restricted to another organization")
 }
 
-// NewAPIWriteLimiter returns a fresh per-token write limiter (120 per minute,
-// keyed by token ID, not IP, which collapses behind the proxy). It must be
+// NewAPIWriteLimiter returns a fresh per-user write limiter (120 per minute,
+// keyed by the token's user ID, so issuing more tokens does not multiply the
+// budget; not by IP, which collapses behind the proxy). It must be
 // chained after RequireAPIToken, since it reads the token from locals. Create
 // one per route table and share it across endpoints so the budget is shared;
 // do not make it a package variable (state would leak across tests). The
@@ -160,7 +170,7 @@ func NewAPIWriteLimiter() fiber.Handler {
 		},
 		KeyGenerator: func(c *fiber.Ctx) string {
 			if tok, ok := APITokenFromCtx(c); ok {
-				return "apitoken:" + strconv.FormatUint(uint64(tok.ID), 10)
+				return "apiuser:" + strconv.FormatUint(uint64(tok.UserID), 10)
 			}
 			return "ip:" + c.IP()
 		},
@@ -168,4 +178,102 @@ func NewAPIWriteLimiter() fiber.Handler {
 			return APIError(c, fiber.StatusTooManyRequests, codeRateLimited, "rate limit exceeded")
 		},
 	})
+}
+
+// NewAPIReadLimiter returns a fresh per-IP limiter for /v1 GET and HEAD
+// requests (600 per minute). It needs no token, so it can run before auth. The
+// store is in memory, so the limit applies per replica. Do not make it a
+// package variable.
+func NewAPIReadLimiter() fiber.Handler {
+	return limiter.New(limiter.Config{
+		Max:        apiReadLimit,
+		Expiration: apiReadWindow,
+		Next: func(c *fiber.Ctx) bool {
+			if !IsAPIPath(c.Path()) {
+				return true
+			}
+			m := c.Method()
+			return m != fiber.MethodGet && m != fiber.MethodHead
+		},
+		KeyGenerator: func(c *fiber.Ctx) string { return "ip:" + c.IP() },
+		LimitReached: APIRateLimited,
+	})
+}
+
+type authFailEntry struct {
+	count int
+	start time.Time
+}
+
+// authFailLimiter counts 401 answers per client IP.
+type authFailLimiter struct {
+	mu      sync.Mutex
+	entries map[string]*authFailEntry
+	max     int
+	window  time.Duration
+}
+
+// NewAPIAuthFailLimiter returns a fresh limiter on failed token authentication
+// for /v1 paths: after 20 answers of 401 from one IP within 5 minutes, every
+// further /v1 request from that IP that carries an Authorization header, valid
+// token or not, gets 429 until the window ends. Requests without one (public
+// reads) are never blocked: they cost no token lookup. Only 401 answers count; other 4xx answers (404, 409, 422) from
+// a valid token never do, which is why this is not limiter.New with
+// SkipSuccessfulRequests. Token use from a shared NAT or CI egress can be
+// locked out by 20 bad tokens from the same address. It needs no token, so it can run before auth. The store
+// is in memory, so the limit applies per replica; expired entries are dropped
+// lazily to keep it bounded. Do not make it a package variable.
+func NewAPIAuthFailLimiter() fiber.Handler {
+	l := &authFailLimiter{
+		entries: make(map[string]*authFailEntry),
+		max:     apiAuthFailLimit,
+		window:  apiAuthFailWindow,
+	}
+	return l.handle
+}
+
+func (l *authFailLimiter) handle(c *fiber.Ctx) error {
+	if !IsAPIPath(c.Path()) {
+		return c.Next()
+	}
+	ip := c.IP()
+	if c.Get(fiber.HeaderAuthorization) != "" && l.blocked(ip) {
+		return APIRateLimited(c)
+	}
+	err := c.Next()
+	if c.Response().StatusCode() == fiber.StatusUnauthorized {
+		l.fail(ip)
+	}
+	return err
+}
+
+func (l *authFailLimiter) blocked(ip string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	e, ok := l.entries[ip]
+	if !ok {
+		return false
+	}
+	if time.Since(e.start) >= l.window {
+		delete(l.entries, ip)
+		return false
+	}
+	return e.count >= l.max
+}
+
+func (l *authFailLimiter) fail(ip string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := time.Now()
+	for k, e := range l.entries {
+		if now.Sub(e.start) >= l.window {
+			delete(l.entries, k)
+		}
+	}
+	e, ok := l.entries[ip]
+	if !ok {
+		l.entries[ip] = &authFailEntry{count: 1, start: now}
+		return
+	}
+	e.count++
 }

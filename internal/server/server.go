@@ -203,6 +203,12 @@ func useSessionMiddleware(app *fiber.App, version string) {
 						if err := sess.Destroy(); err != nil {
 							logger.FromContext(c.UserContext()).Error("session.destroy_expired_failed", logger.Err(err))
 						}
+						if handlers.IsAPIPath(c.Path()) {
+							// A stale cookie must not turn a /v1 call into a
+							// session error: RequireAPIToken, or a public
+							// handler, decides with the standard /v1 shape.
+							return c.Next()
+						}
 						if c.Get("Accept") == "application/json" {
 							return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "Session expired"})
 						}
@@ -263,10 +269,16 @@ func registerRoutes(app *fiber.App) {
 	// includes /admin:
 	//   apiWriteLimiter := handlers.NewAPIWriteLimiter() // ONE per registerRoutes
 	//   app.Post("/v1/...", handlers.RequireAPIToken("write"), apiWriteLimiter, h)
-	// The limiter must come AFTER RequireAPIToken (it keys by token ID, which
-	// only exists once the token is authenticated), so a group-level limiter
-	// would run too early. Share the one instance so the 120/min budget spans
-	// endpoints.
+	// The limiter must come AFTER RequireAPIToken (it keys by the token's user,
+	// which only exists once the token is authenticated), so a group-level
+	// limiter would run too early. Share the one instance so the 120/min budget
+	// spans endpoints and all of a user's tokens.
+
+	// Per-IP /v1 limiters. They need no token, so they run before auth: one
+	// caps failed token authentication, one caps GET volume. Gated by
+	// IsAPIPath, not app.Use("/v1", ...), which would also match /v1xyz.
+	app.Use(handlers.NewAPIAuthFailLimiter())
+	app.Use(handlers.NewAPIReadLimiter())
 
 	apiWriteLimiter := handlers.NewAPIWriteLimiter()
 
@@ -349,7 +361,9 @@ func registerRoutes(app *fiber.App) {
 	app.Post("/orgs/new", handlers.RequireAuth, handlers.RequireVerifiedEmail, handlers.PostCreateOrg)
 	app.Get("/settings/tokens", handlers.RequireAuth, handlers.GetTokenSettings)
 	app.Post("/settings/tokens", handlers.RequireAuth, handlers.RequireVerifiedEmail, handlers.PostCreateToken)
-	app.Delete("/settings/tokens/:id<int>", handlers.RequireAuth, handlers.RequireVerifiedEmail, handlers.DeleteToken)
+	// Revoking needs a login but not a verified email: a user whose verification
+	// was cleared must still be able to kill a live token.
+	app.Delete("/settings/tokens/:id<int>", handlers.RequireAuth, handlers.DeleteToken)
 	app.Get("/orgs/:orgname/settings", handlers.RequireAuth, handlers.RequireOrgOwner, handlers.GetOrgSettings)
 	app.Post("/orgs/:orgname/update", handlers.RequireAuth, handlers.RequireVerifiedEmail, handlers.RequireOrgOwner, handlers.PostUpdateOrg)
 	app.Post("/orgs/:orgname/delete", handlers.RequireAuth, handlers.RequireVerifiedEmail, handlers.RequireOrgOwner, handlers.PostDeleteOrg)
