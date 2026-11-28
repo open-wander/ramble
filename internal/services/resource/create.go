@@ -47,16 +47,25 @@ func (s *ResourceService) WithFileFetcher(f FileFetcher) *ResourceService {
 }
 
 func validateCreateInput(input CreateInput) error {
-	if !names.IsValid(input.Name) {
-		return ErrInvalidName
-	}
-	if t := models.ResourceType(input.Type); t != models.ResourceTypePack && t != models.ResourceTypeJob {
-		return ErrInvalidType
+	if err := validateNameAndType(input.Name, input.Type); err != nil {
+		return err
 	}
 	if err := security.ValidateRepositoryURL(input.RepositoryURL); err != nil {
 		return ErrInvalidRepositoryURL
 	}
 	return validateVersion(input.Version)
+}
+
+// validateNameAndType checks the resource name and type; create and edit
+// share it.
+func validateNameAndType(name, typ string) error {
+	if !names.IsValid(name) {
+		return ErrInvalidName
+	}
+	if t := models.ResourceType(typ); t != models.ResourceTypePack && t != models.ResourceTypeJob {
+		return ErrInvalidType
+	}
+	return nil
 }
 
 // validateVersion checks a version string that has already been trimmed.

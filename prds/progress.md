@@ -1287,3 +1287,12 @@ PATTERN: provider - tfplugindocs needs a real terraform binary (an OpenTofu shim
 - CreateOrg checked usernames with the default scope, so an admin-deleted (soft-deleted) user's name was free for a new organisation, which then answered that namespace's pack URLs. The check is now Unscoped, matching sign-up and admin rename (nameTaken). API org rename is not possible, so CreateOrg was the only gap.
 - Small enough to do without the subagent pipeline: service and API tests fail without the fix and pass with it.
 - PATTERN: [gorm] - a uniqueness check across a namespace must use Unscoped when the name stays reserved after soft delete; compare with every other check of the same namespace.
+
+## 2026-11-28 - 18.7: LOW batch (three parallel worktrees)
+
+- Split by file area into CLI, auth/API and orgs/resources, each a norman workflow in its own git worktree under the scratchpad, one PR each (#83, #84, and the orgs/resources PR, which carries these prds/ updates so the branches do not conflict).
+- Registries list/search leak of deleted rows was real: raw Table() queries get no soft-delete scope.
+- Orchestrator changes after review: the failed-auth lockout blocks only requests that carry an Authorization header (public reads from a shared IP keep working); web edit validates name and type only when they change, so resources stored under an older rule stay editable; missing command tests for registry browse and truncateRunes added.
+- Leaving an organisation replaces an invitation flow for the forced-membership finding.
+- PATTERN: [parallel] - parallel norman tasks run cleanly in separate git worktrees on separate branches; keep prds/ edits for the last PR to avoid conflicts.
+- PATTERN: [compat] - a stricter validator on an edit path must only apply to fields that change, or existing rows become uneditable.
