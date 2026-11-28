@@ -235,6 +235,23 @@ func TestLoginConfigMode(t *testing.T) {
 	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
 }
 
+func TestLoginNoEnvNoteForNonDefaultRegistry(t *testing.T) {
+	var calls atomic.Int32
+	srv := userServer(&calls, 200)
+	defer srv.Close()
+	setupRegistry(t, srv.URL)
+	cfg, err := config.Load()
+	require.NoError(t, err)
+	cfg.AddRegistry("other", srv.URL, "")
+	require.NoError(t, cfg.Save())
+	t.Setenv(config.EnvToken, "envtoken")
+
+	_, errOut, err := runCLI(t, secretToken+"\n", "login", "--registry", "other")
+	require.NoError(t, err)
+	assert.NotContains(t, errOut, "RAMBLE_TOKEN")
+	assert.Equal(t, secretToken, storedToken(t, "other"))
+}
+
 func TestLoginNotesEnvOverride(t *testing.T) {
 	var calls atomic.Int32
 	srv := userServer(&calls, 200)

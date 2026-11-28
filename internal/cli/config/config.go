@@ -167,14 +167,16 @@ func (c *Config) ResolveRegistry(name string) (string, *Registry, error) {
 	return name, &reg, nil
 }
 
-// EnvToken is the environment variable that overrides stored tokens.
+// EnvToken is the environment variable that overrides the stored token of the
+// default registry. It is never sent to any other registry.
 const EnvToken = "RAMBLE_TOKEN"
 
-// TokenFor returns the API token to use for the named registry. Precedence:
-// a non-empty RAMBLE_TOKEN environment variable, then the token stored by
-// "ramble login", then "".
+// TokenFor returns the API token to use for the named registry. For the
+// default registry a non-empty RAMBLE_TOKEN wins; for every other registry the
+// variable is ignored so it cannot leak to a registry it was not meant for.
+// Otherwise the token stored by "ramble login" is used, then "".
 func (c *Config) TokenFor(name string) string {
-	if t := os.Getenv(EnvToken); t != "" {
+	if t := os.Getenv(EnvToken); t != "" && name != "" && name == c.DefaultRegistry {
 		return t
 	}
 	return c.Registries[name].Token

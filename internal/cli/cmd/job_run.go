@@ -91,7 +91,7 @@ func runJobRun(cmd *cobra.Command, args []string) error {
 	}
 
 	if jobRunDryRun {
-		fmt.Println(jobContent)
+		fmt.Println(pack.PrintableText(jobContent))
 		return nil
 	}
 

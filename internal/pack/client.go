@@ -386,3 +386,17 @@ func Printable(s string) string {
 		return r
 	}, s)
 }
+
+// PrintableText is Printable for multi-line text: it keeps newlines and tabs
+// and drops every other control character.
+func PrintableText(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r == '\n' || r == '\t' {
+			return r
+		}
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, s)
+}

@@ -28,7 +28,8 @@ On a terminal the token is read without echo. Otherwise one line is read from
 stdin. The token is verified against the registry before it is stored, in the
 CLI config file (mode 0600). Create tokens at <registry>/settings/tokens.
 
-The RAMBLE_TOKEN environment variable, when set, overrides the stored token.
+The RAMBLE_TOKEN environment variable, when set, overrides the stored token of
+the default registry only.
 
 Examples:
   ramble login
@@ -91,7 +92,7 @@ func runLogin(cmd *cobra.Command, args []string) error {
 	if err := cfg.Save(); err != nil {
 		return err
 	}
-	if os.Getenv(config.EnvToken) != "" {
+	if os.Getenv(config.EnvToken) != "" && name == cfg.DefaultRegistry {
 		fmt.Fprintf(cmd.ErrOrStderr(), "Note: %s is set and overrides the stored token\n", config.EnvToken)
 	}
 	fmt.Fprintf(cmd.OutOrStdout(), "Logged in to %s as %s\n", name, user.Username)

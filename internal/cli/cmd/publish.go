@@ -37,7 +37,7 @@ func init() {
 }
 
 // apiClientFor builds the /v1 client for a registry, using the stored token or
-// RAMBLE_TOKEN. It returns the resolved registry name.
+// RAMBLE_TOKEN (default registry only). It returns the resolved registry name.
 func apiClientFor(registry string) (*apiclient.ClientWithResponses, string, error) {
 	cfg, err := config.Load()
 	if err != nil {
@@ -49,7 +49,10 @@ func apiClientFor(registry string) (*apiclient.ClientWithResponses, string, erro
 	}
 	token := cfg.TokenFor(name)
 	if token == "" {
-		return nil, "", fmt.Errorf("not logged in to %s: run \"ramble login --registry %s\" or set %s", name, name, config.EnvToken)
+		if name == cfg.DefaultRegistry {
+			return nil, "", fmt.Errorf("not logged in to %s: run \"ramble login --registry %s\" or set %s", name, name, config.EnvToken)
+		}
+		return nil, "", fmt.Errorf("not logged in to %s: run \"ramble login --registry %s\" (%s only applies to the default registry)", name, name, config.EnvToken)
 	}
 	c, err := apiclient.New(reg.URL, token)
 	if err != nil {
@@ -139,7 +142,7 @@ queued for the existing %[1]s; the registry fetches it in the background.
 .hcl extension, or to the repository name when --path is empty. --namespace defaults to the organisation of an organisation
 token, otherwise to the username of the token owner.
 
-Needs a token with write scope: run "ramble login" or set RAMBLE_TOKEN.
+Needs a token with write scope: run "ramble login" or set RAMBLE_TOKEN (default registry only).
 
 Examples:
   ramble %[1]s publish --repo https://github.com/alice/packs --path packs/mysql --version v1.0.0
@@ -282,7 +285,7 @@ func newDeleteCmd(kind string) *cobra.Command {
 		Long: fmt.Sprintf(`Delete a %[1]s and all its versions from the registry.
 
 Asks for confirmation on the terminal. Without a terminal, pass --yes.
-Needs a token with write scope: run "ramble login" or set RAMBLE_TOKEN.
+Needs a token with write scope: run "ramble login" or set RAMBLE_TOKEN (default registry only).
 
 Examples:
   ramble %[1]s delete alice/mysql

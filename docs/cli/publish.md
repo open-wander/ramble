@@ -54,7 +54,7 @@ When stdin is not a terminal the command refuses to run without `--yes`, even if
 
 ## Use in CI
 
-Create a token with write scope at `<registry>/settings/tokens` (restrict it to an organisation where possible) and store it as a CI secret named `RAMBLE_TOKEN`. `RAMBLE_TOKEN` applies to whichever registry you select, so set it only in jobs that talk to a registry you trust.
+Create a token with write scope at `<registry>/settings/tokens` (restrict it to an organisation where possible) and store it as a CI secret named `RAMBLE_TOKEN`. `RAMBLE_TOKEN` applies to the default registry only and is ignored for any other registry selected with `--registry`. Make the target registry the default (`ramble registry default <name>`) or use the built-in default.
 
 ```bash
 export RAMBLE_TOKEN="$RAMBLE_API_TOKEN"   # from your CI secret store

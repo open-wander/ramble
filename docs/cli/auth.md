@@ -53,10 +53,12 @@ Logging out when no token is stored is not an error. Logout does not contact the
 
 ## RAMBLE_TOKEN
 
-When the `RAMBLE_TOKEN` environment variable is set and non-empty, it is used instead of any stored token, for every registry. Precedence, highest first:
+When the `RAMBLE_TOKEN` environment variable is set and non-empty, it is used instead of the stored token, for the **default registry only**. For any other registry it is ignored and the stored token is used, so the variable cannot be sent to a registry it was not meant for. Precedence for the default registry, highest first:
 
 1. `RAMBLE_TOKEN`
 2. The token stored for the registry by `ramble login`
 3. No token
 
-`ramble login` itself always verifies and stores the token it reads from stdin; it prints a note when `RAMBLE_TOKEN` is set, since that variable will still win.
+`ramble login` itself always verifies and stores the token it reads from stdin; it prints a note when `RAMBLE_TOKEN` is set, since that variable will still win for the default registry.
+
+In CI, make the registry you publish to the default (`ramble registry default <name>`, or use the built-in default) and set `RAMBLE_TOKEN`. A job that sets `RAMBLE_TOKEN` and passes `--registry <non-default>` fails with "not logged in"; run `ramble login --registry <name>` there instead.
