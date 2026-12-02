@@ -271,6 +271,13 @@ func extractTarGz(r io.Reader, root *os.Root, destRel string) error {
 			return fmt.Errorf("failed to read tar: %w", err)
 		}
 
+		// GitHub source archives start with a pax global header (named
+		// pax_global_header); it carries metadata, not a file, and must not
+		// be taken for the root directory.
+		if header.Typeflag == tar.TypeXGlobalHeader {
+			continue
+		}
+
 		name := header.Name
 
 		// First entry usually contains the root directory

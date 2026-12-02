@@ -126,7 +126,7 @@ All endpoints below require `RequireAPIToken("write")` unless stated. Authorisat
 - [ ] `POST /v1/resources/{id}/versions` with `{"version":"v1.1.0"}` returns 202 and starts the same background fetch as `PostNewVersion`.
 - [ ] `GET /v1/resources/{id}/versions` lists versions with `version`, `fetch_status`, `fetch_error`, `created_at`.
 - [ ] `POST /v1/resources/{id}/versions/{version}/retry` returns 202 for a version in `failed` status, 409 otherwise.
-- [ ] `POST /v1/resources/{id}/webhook-secret` rotates the secret and returns it once in the response; audit `resource.webhook_reset`.
+- [ ] `POST /v1/resources/{id}/webhook-secret` rotates the secret and returns it once in the response; audit `resource.reset_webhook` (the same event name as the web reset, per FR-8).
 
 ### Phase 4: Organisation write API
 
@@ -169,14 +169,14 @@ All endpoints below require `RequireAPIToken("write")` unless stated. Authorisat
 - [ ] `ramble_resource.webhook_secret` is a sensitive computed attribute, set from the create response and kept in state (it is not returned by GET).
 - [ ] `name`, `type`, `namespace` force replacement.
 - [ ] Import: `terraform import ramble_resource.x myorg/mysql`, `ramble_organization.x myorg`, `ramble_organization_member.x myorg/alice`.
-- [ ] Acceptance tests (`TF_ACC=1`) run against the Ramble container image plus Postgres in CI and cover create, plan-is-empty, update, import and destroy for each resource.
+- [ ] Acceptance tests (`TF_ACC=1`) run in CI against a Ramble server built from source (the `main` branch, a chosen ref, or the release tag for a regeneration PR) plus Postgres, and cover create, plan-is-empty, update, import and destroy for each resource.
 - [ ] Docs generated with `tfplugindocs`; an `examples/` directory with one complete example.
 
 ### US-015: Automated provider releases
 **Acceptance Criteria:**
-- [ ] The Ramble release workflow's last job sends a `repository_dispatch` (`ramble-released`, payload: version, spec asset URL) to the provider repo, using a GitHub App token with `contents:write` on that repo only.
-- [ ] The provider workflow downloads the spec, runs `oapi-codegen`, and if the generated client differs, opens a PR titled `chore: regenerate client for ramble vX.Y.Z`; if no diff, it exits successfully without a PR.
-- [ ] The PR's CI runs acceptance tests against `ghcr.io/open-wander/ramble:X.Y.Z`.
+- [ ] The Ramble release workflow's last job sends a `repository_dispatch` (`ramble-released`, payload: version and spec URL; the provider uses only the version) to the provider repo, using a GitHub App token with `contents:write` on that repo only.
+- [ ] The provider workflow checks that the version is a Ramble tag whose commit is on `main`, downloads `api-docs/openapi.yaml` by that commit's raw URL (`raw.githubusercontent.com/open-wander/ramble/<sha>/...`), runs `oapi-codegen`, and if the generated client differs, opens a PR titled `chore: regenerate client for ramble vX.Y.Z`; if no diff, it exits successfully without a PR.
+- [ ] The PR's CI runs the acceptance tests against Ramble built from source at the `vX.Y.Z` tag.
 - [ ] On merge of such a PR, the provider release workflow tags the next minor version and GoReleaser publishes signed (GPG) artifacts accepted by the Terraform Registry and OpenTofu Registry.
 - [ ] `README` states the provider/Ramble compatibility table.
 

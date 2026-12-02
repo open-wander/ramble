@@ -1296,3 +1296,9 @@ PATTERN: provider - tfplugindocs needs a real terraform binary (an OpenTofu shim
 - Leaving an organisation replaces an invitation flow for the forced-membership finding.
 - PATTERN: [parallel] - parallel norman tasks run cleanly in separate git worktrees on separate branches; keep prds/ edits for the last PR to avoid conflicts.
 - PATTERN: [compat] - a stricter validator on an edit path must only apply to fields that change, or existing rows become uneditable.
+
+## 2026-12-02 - 18.8 and 18.9
+
+- 18.9 confirmed real against the ramble v0.6.0 GitHub archive: the first tar entry is `pax_global_header` (type g), so the repo-name directory was never stripped and `ramble pack run` found no metadata at the pack root. Global headers are now skipped. Test builds a pax global header with archive/tar (only Name, Typeflag and PAXRecords may be set on it).
+- 18.8: PRD text brought in line with what shipped (audit name, acceptance tests from source, spec by commit raw URL).
+- PATTERN: [archives] - bsdtar and Python's tarfile hide pax global headers; check what Go's archive/tar returns before assuming the first entry is a directory.

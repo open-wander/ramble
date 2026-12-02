@@ -130,6 +130,9 @@ func buildTarGz(t *testing.T, entries []tarEntry) []byte {
 		if e.typeflag == tar.TypeDir {
 			h.Mode = 0o755
 		}
+		if e.typeflag == tar.TypeXGlobalHeader {
+			h = &tar.Header{Name: e.name, Typeflag: e.typeflag, PAXRecords: map[string]string{"comment": e.body}}
+		}
 		if err := tw.WriteHeader(h); err != nil {
 			t.Fatal(err)
 		}
@@ -182,6 +185,32 @@ func TestExtractTarGzHappyPath(t *testing.T) {
 	got, err := os.ReadFile(filepath.Join(base, "cache", "h", "ns", "n", "v1", "sub", "f.txt"))
 	if err != nil || string(got) != "hello" {
 		t.Fatalf("read = %q, %v", got, err)
+	}
+}
+
+// GitHub source archives (git archive) start with a pax global header named
+// pax_global_header; the repository-name directory comes after it.
+func TestExtractTarGzSkipsPaxGlobalHeader(t *testing.T) {
+	data := buildTarGz(t, []tarEntry{
+		{name: "pax_global_header", typeflag: tar.TypeXGlobalHeader, body: "8b3a721"},
+		{name: "repo-0.6.0/", typeflag: tar.TypeDir},
+		{name: "repo-0.6.0/metadata.hcl", typeflag: tar.TypeReg, body: "meta"},
+		{name: "repo-0.6.0/templates/", typeflag: tar.TypeDir},
+		{name: "repo-0.6.0/templates/job.nomad.tpl", typeflag: tar.TypeReg, body: "job"},
+	})
+	base, err := extractInto(t, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dest := filepath.Join(base, "cache", "h", "ns", "n", "v1")
+	for file, want := range map[string]string{"metadata.hcl": "meta", filepath.Join("templates", "job.nomad.tpl"): "job"} {
+		got, err := os.ReadFile(filepath.Join(dest, file))
+		if err != nil || string(got) != want {
+			t.Errorf("%s: read = %q, %v", file, got, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dest, "repo-0.6.0")); !os.IsNotExist(err) {
+		t.Errorf("root directory was not stripped: stat err = %v", err)
 	}
 }
 
