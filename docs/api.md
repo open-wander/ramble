@@ -369,7 +369,7 @@ A deleted name can be reused: creating an organization with the same name, compa
 
 ### List Organization Members
 
-`GET /v1/orgs/{name}/members` lists the live members of an organization. It needs a `read` token. Only a member of the organization may list its members; anyone else gets `403`. The response is a bare JSON array ordered by username, ignoring case.
+`GET /v1/orgs/{name}/members` lists the members of an organization. It needs a `read` token. Only a member of the organization may list its members; anyone else gets `403`. The response is a bare JSON array ordered by username, ignoring case.
 
 ```bash
 curl https://ramble.openwander.org/v1/orgs/myorg/members \
@@ -378,12 +378,12 @@ curl https://ramble.openwander.org/v1/orgs/myorg/members \
 
 ```json
 [
-  {"username": "alice", "role": "owner"},
-  {"username": "bob", "role": "member"}
+  {"username": "alice", "role": "owner", "deleted": false},
+  {"username": "bob", "role": "member", "deleted": false}
 ]
 ```
 
-`role` is `owner` or `member`.
+`role` is `owner` or `member`. `deleted` is `true` for a member whose account was deleted: the membership stays until it is removed, and the username stays reserved, so an owner can find the name to pass to the remove call below. The web page shows such a member as "Deleted account"; the API shows the username to every member of the organization.
 
 | Status | Code | Cause |
 |--------|------|-------|
@@ -422,7 +422,7 @@ The role must be exactly `owner` or `member`. Adding is audited as `org.add_memb
 
 ### Remove a Member
 
-`DELETE /v1/orgs/{name}/members/{username}` removes a member. It needs a `write` token and counts against the write rate limit. Only an owner may call it. The response is `204` with no body. Unlike the web form, which ignores it, a user who is not a member is answered with `404`. Removal is audited as `org.remove_member`.
+`DELETE /v1/orgs/{name}/members/{username}` removes a member. It needs a `write` token and counts against the write rate limit. Only an owner may call it. The response is `204` with no body. Unlike the web form, which ignores it, a user who is not a member is answered with `404`. The username is matched exactly as stored first; a different spelling is accepted only when it matches a single member, so two members whose usernames differ only by case are never confused (`404` when it is ambiguous). A member whose account was deleted can be removed by username. Removal is audited as `org.remove_member`.
 
 ```bash
 curl -X DELETE https://ramble.openwander.org/v1/orgs/myorg/members/bob \

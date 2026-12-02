@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"sort"
@@ -10,6 +11,7 @@ import (
 
 	"rmbl/internal/models"
 	"rmbl/internal/services/logger"
+	orgsvc "rmbl/internal/services/org"
 
 	"github.com/gofiber/fiber/v2"
 )
@@ -532,7 +534,38 @@ func PostAdminAddMember(c *fiber.Ctx) error {
 	})
 }
 
-// PostAdminRemoveMember removes a member from an organization (admin only)
+// adminMembershipError answers a failed admin membership change on a row
+// targeted by htmx. The row stays: in the organisation modal (orgID set) the
+// message goes to the members error line, elsewhere nothing is swapped.
+// roleChange picks the 500 log line.
+func adminMembershipError(c *fiber.Ctx, err error, roleChange bool, orgID uint) error {
+	if orgID != 0 {
+		c.Set("HX-Retarget", fmt.Sprintf("#admin-members-error-%d", orgID))
+		c.Set("HX-Reswap", "innerHTML")
+	} else {
+		c.Set("HX-Reswap", "none")
+	}
+	switch {
+	case errors.Is(err, orgsvc.ErrLastOwner):
+		return c.Status(400).SendString("An organization needs at least one owner")
+	case errors.Is(err, orgsvc.ErrInvalidRole):
+		return c.Status(400).SendString("Invalid role")
+	case errors.Is(err, orgsvc.ErrNotFound):
+		return c.Status(404).SendString("Organization not found")
+	case errors.Is(err, orgsvc.ErrNotMember):
+		return c.Status(404).SendString("Member not found")
+	}
+	log := logger.FromContext(c.UserContext())
+	if roleChange {
+		log.Error("org.member_role_change_failed", logger.Err(err))
+	} else {
+		log.Error("org.member_remove_failed", logger.Err(err))
+	}
+	return c.Status(500).SendString("Failed to update membership")
+}
+
+// PostAdminRemoveMember removes a member from an organization (admin only).
+// The last owner cannot be removed.
 func PostAdminRemoveMember(c *fiber.Ctx) error {
 	orgID, idErr := paramID(c, "id")
 	if idErr != nil {
@@ -557,18 +590,27 @@ func PostAdminRemoveMember(c *fiber.Ctx) error {
 		return c.Status(400).SendString("Member does not belong to this organization")
 	}
 
+	err := orgsvc.RemoveMember(reqDB(c), org.ID, membership.UserID)
+	if errors.Is(err, orgsvc.ErrNotMember) {
+		// Already removed: nothing to audit.
+		return c.SendString("")
+	}
+	if err != nil {
+		return adminMembershipError(c, err, false, org.ID)
+	}
+
 	AuditLog(c, "admin.remove_member", "organization", org.ID, org.Name, map[string]any{
 		"member":     membership.User.Username,
+		"member_id":  membership.UserID,
 		"removed_by": "admin",
 	})
-
-	reqDB(c).Delete(&membership)
 
 	// Return empty string for HTMX to remove the row
 	return c.SendString("")
 }
 
-// PostAdminChangeMemberRole changes a member's role in an organization (admin only)
+// PostAdminChangeMemberRole changes a member's role in an organization (admin
+// only). The last owner cannot be demoted.
 func PostAdminChangeMemberRole(c *fiber.Ctx) error {
 	orgID, idErr := paramID(c, "id")
 	if idErr != nil {
@@ -589,23 +631,24 @@ func PostAdminChangeMemberRole(c *fiber.Ctx) error {
 		return c.Status(404).SendString("Organization not found")
 	}
 
-	var membership models.Membership
-	if err := reqDB(c).Preload("User").First(&membership, memberID).Error; err != nil {
+	var existing models.Membership
+	if err := reqDB(c).First(&existing, memberID).Error; err != nil {
 		return c.Status(404).SendString("Member not found")
 	}
-
-	if membership.OrganizationID != org.ID {
+	if existing.OrganizationID != org.ID {
 		return c.Status(400).SendString("Member does not belong to this organization")
 	}
 
-	oldRole := membership.Role
-	membership.Role = newRole
-	reqDB(c).Save(&membership)
+	membership, oldRole, err := orgsvc.ChangeMemberRole(reqDB(c), org.ID, existing.ID, newRole)
+	if err != nil {
+		return adminMembershipError(c, err, true, org.ID)
+	}
 
 	AuditLog(c, "admin.change_member_role", "organization", org.ID, org.Name, map[string]any{
-		"member":   membership.User.Username,
-		"old_role": oldRole,
-		"new_role": newRole,
+		"member":    membership.User.Username,
+		"member_id": membership.UserID,
+		"old_role":  oldRole,
+		"new_role":  newRole,
 	})
 
 	return c.Render("partials/admin_member_row", fiber.Map{
@@ -615,7 +658,8 @@ func PostAdminChangeMemberRole(c *fiber.Ctx) error {
 	})
 }
 
-// DeleteAdminUserMembership removes a user from an organization (from user edit modal)
+// DeleteAdminUserMembership removes a user from an organization (from user
+// edit modal). The last owner cannot be removed.
 func DeleteAdminUserMembership(c *fiber.Ctx) error {
 	userID, idErr := paramID(c, "id")
 	if idErr != nil {
@@ -636,17 +680,18 @@ func DeleteAdminUserMembership(c *fiber.Ctx) error {
 		return c.Status(404).SendString("Organization not found")
 	}
 
-	var membership models.Membership
-	if err := reqDB(c).Where("user_id = ? AND organization_id = ?", user.ID, org.ID).First(&membership).Error; err != nil {
+	err := orgsvc.RemoveMember(reqDB(c), org.ID, user.ID)
+	if errors.Is(err, orgsvc.ErrNotMember) {
 		return c.Status(404).SendString("Membership not found")
+	}
+	if err != nil {
+		return adminMembershipError(c, err, false, 0)
 	}
 
 	AuditLog(c, "admin.remove_user_membership", "user", user.ID, user.Username, map[string]any{
 		"organization": org.Name,
 		"removed_by":   "admin",
 	})
-
-	reqDB(c).Delete(&membership)
 
 	// Return empty string for HTMX to remove the row
 	return c.SendString("")

@@ -235,3 +235,39 @@ func TestMembershipChecksRunUnderTheOrgLock(t *testing.T) {
 		})
 	}
 }
+
+// Usernames that differ only by case can both hold a membership when one
+// account is deleted: the name given must pick the exact spelling, and an
+// ambiguous spelling must remove nobody.
+func TestRemoveMemberByUsername_CaseCollision(t *testing.T) {
+	owner := mkUser(t, "rcc-owner")
+	deleted := mkUser(t, "Rcc-Alice")
+	o := mkOrg(t, "rcc-org", owner)
+	_, err := AddMember(database.DB, o.ID, deleted.Username, RoleMember)
+	require.NoError(t, err)
+	require.NoError(t, database.DB.Delete(&deleted).Error)
+	live := mkUser(t, "rcc-alice")
+	_, err = AddMember(database.DB, o.ID, live.Username, RoleMember)
+	require.NoError(t, err)
+
+	_, _, err = RemoveMemberByUsername(database.DB, o.ID, owner.ID, "RCC-ALICE")
+	require.ErrorIs(t, err, ErrNotMember, "ambiguous case-insensitive match")
+	assert.EqualValues(t, 3, liveMembers(t, o.ID))
+
+	u, _, err := RemoveMemberByUsername(database.DB, o.ID, owner.ID, "Rcc-Alice")
+	require.NoError(t, err)
+	assert.Equal(t, deleted.ID, u.ID)
+	assert.True(t, len(membershipRows(t, o.ID, live.ID)) == 1 && !membershipRows(t, o.ID, live.ID)[0].DeletedAt.Valid)
+
+	u, _, err = RemoveMemberByUsername(database.DB, o.ID, owner.ID, "rcc-alice")
+	require.NoError(t, err)
+	assert.Equal(t, live.ID, u.ID)
+
+	// A single case-insensitive match still resolves.
+	single := mkUser(t, "rcc-Single")
+	_, err = AddMember(database.DB, o.ID, single.Username, RoleMember)
+	require.NoError(t, err)
+	u, _, err = RemoveMemberByUsername(database.DB, o.ID, owner.ID, "RCC-SINGLE")
+	require.NoError(t, err)
+	assert.Equal(t, single.ID, u.ID)
+}

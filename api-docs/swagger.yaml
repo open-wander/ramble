@@ -188,6 +188,9 @@ definitions:
     type: object
   handlers.OrgMemberResponse:
     properties:
+      deleted:
+        example: false
+        type: boolean
       role:
         enum:
         - owner
@@ -198,6 +201,7 @@ definitions:
         example: alice
         type: string
     required:
+    - deleted
     - role
     - username
     type: object
@@ -1281,9 +1285,11 @@ paths:
       - orgs
   /v1/orgs/{name}/members:
     get:
-      description: List the live members of an organization as a JSON array of username
-        and role, ordered by username ignoring case. Only a member of the organization
-        may list its members; anyone else gets 403. Needs a read token.
+      description: List the members of an organization as a JSON array of username,
+        role and deleted, ordered by username ignoring case. A member whose account
+        was deleted is still listed with deleted true, so an owner can find the username
+        needed to remove them. Only a member of the organization may list its members;
+        anyone else gets 403. Needs a read token.
       operationId: listOrgMembers
       parameters:
       - description: Organization name

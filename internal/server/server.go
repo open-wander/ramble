@@ -110,8 +110,7 @@ func Run(cfg Config) error {
 	// Request ID tracing + structured access log
 	useRequestLogging(app, logger.Log)
 
-	useSecurityMiddleware(app, os.Getenv("ENV") == "production")
-	useSessionMiddleware(app, cfg.Version)
+	useRequestMiddleware(app, os.Getenv("ENV") == "production", cfg.Version)
 
 	// 5. Routes (registerRoutes)
 	registerRoutes(app)
@@ -124,6 +123,27 @@ func Run(cfg Config) error {
 	addr := ":" + port
 	logStarted(logger.Log, addr, cfg.Version)
 	return app.Listen(addr)
+}
+
+// useRequestMiddleware registers the security, /v1 limiter and session
+// middleware in the order they must run. The per-IP /v1 limiters sit before
+// the session so a request they refuse never loads one, and after the security
+// middleware so a 429 still carries its headers.
+func useRequestMiddleware(app *fiber.App, isProduction bool, version string) {
+	useSecurityMiddleware(app, isProduction)
+	useAPILimiters(app)
+	useSessionMiddleware(app, version)
+}
+
+// useAPILimiters registers the per-IP /v1 limiters: one caps failed token
+// authentication, one caps GET volume. They need neither a session nor a
+// token, so they run before both. Gated by IsAPIPath, not
+// app.Use("/v1", ...), which would also match /v1xyz. The write limiter is not
+// here: it keys by the authenticated user, so it stays per route after
+// RequireAPIToken.
+func useAPILimiters(app *fiber.App) {
+	app.Use(handlers.NewAPIAuthFailLimiter())
+	app.Use(handlers.NewAPIReadLimiter())
 }
 
 // useSecurityMiddleware registers HTTPS redirect, helmet, Permissions-Policy
@@ -274,11 +294,8 @@ func registerRoutes(app *fiber.App) {
 	// limiter would run too early. Share the one instance so the 120/min budget
 	// spans endpoints and all of a user's tokens.
 
-	// Per-IP /v1 limiters. They need no token, so they run before auth: one
-	// caps failed token authentication, one caps GET volume. Gated by
-	// IsAPIPath, not app.Use("/v1", ...), which would also match /v1xyz.
-	app.Use(handlers.NewAPIAuthFailLimiter())
-	app.Use(handlers.NewAPIReadLimiter())
+	// The per-IP /v1 limiters are registered by useAPILimiters, before the
+	// session middleware.
 
 	apiWriteLimiter := handlers.NewAPIWriteLimiter()
 
