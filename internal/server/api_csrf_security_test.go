@@ -48,8 +48,7 @@ func stackApp(t *testing.T, withRoutes bool) *fiber.App {
 	t.Helper()
 	app := fiber.New(fiberConfig(nil))
 	useRequestLogging(app, logger.Log)
-	useSecurityMiddleware(app, false)
-	useSessionMiddleware(app, "test")
+	useRequestMiddleware(app, false, "test")
 	if withRoutes {
 		registerRoutes(app)
 	}

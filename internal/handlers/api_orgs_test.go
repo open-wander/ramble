@@ -476,7 +476,7 @@ func TestListOrgMembersAPI(t *testing.T) {
 			var got []OrgMemberResponse
 			require.NoError(t, json.Unmarshal([]byte(body), &got))
 			assert.Equal(t, []OrgMemberResponse{
-				{f.owner.Username, "owner"}, {f.member.Username, "member"}, {f.unverified.Username, "owner"},
+				{Username: f.owner.Username, Role: "owner"}, {Username: f.member.Username, Role: "member"}, {Username: f.unverified.Username, Role: "owner"},
 			}, got)
 			assert.NotContains(t, body, "email")
 		})
@@ -530,7 +530,7 @@ func TestPutOrgMemberAPI(t *testing.T) {
 		require.Equal(t, 200, status, body)
 		var got OrgMemberResponse
 		require.NoError(t, json.Unmarshal([]byte(body), &got))
-		assert.Equal(t, OrgMemberResponse{f.outsider.Username, "member"}, got)
+		assert.Equal(t, OrgMemberResponse{Username: f.outsider.Username, Role: "member"}, got)
 		rows := auditRows(t, "org.add_member", f.org.ID)
 		require.Len(t, rows, 1)
 		assert.Contains(t, rows[0].Details, `"member":"`+f.outsider.Username+`"`)
@@ -639,4 +639,51 @@ func TestOrgMembersAPI_WriteLimiter(t *testing.T) {
 		last, _ = sendJSON(t, app, "PUT", plain, "/v1/orgs/x/members/y", `{`)
 	}
 	assert.Equal(t, 429, last)
+}
+
+func TestListOrgMembersAPI_DeletedMemberFlagged(t *testing.T) {
+	f := newMemberFixture(t)
+	require.NoError(t, database.DB.Delete(&f.member).Error)
+
+	status, body := getJSON(t, f.app, f.ownerR, "/v1/orgs/"+f.org.Name+"/members")
+	require.Equal(t, 200, status, body)
+	var got []OrgMemberResponse
+	require.NoError(t, json.Unmarshal([]byte(body), &got))
+	assert.Equal(t, []OrgMemberResponse{
+		{Username: f.owner.Username, Role: "owner"},
+		{Username: f.member.Username, Role: "member", Deleted: true},
+		{Username: f.unverified.Username, Role: "owner"},
+	}, got)
+	assert.Contains(t, body, `"deleted":false`)
+	assert.Contains(t, body, `"deleted":true`)
+}
+
+func TestRemoveOrgMemberAPI_CaseCollision(t *testing.T) {
+	app := orgAPIApp(t)
+	owner := mkAPIUser(t, "own", true, "")
+	org := orgsvcCreate(t, owner, uniqueName(t, "col"))
+	tok, _ := mkAPIToken(t, owner, models.ScopeWrite)
+	sfx := strings.ToLower(uniqueName(t, "x"))
+	deleted := models.User{Username: "Alice-" + sfx, Email: "a1" + sfx + "@example.com"}
+	live := models.User{Username: "alice-" + sfx, Email: "a2" + sfx + "@example.com"}
+	for _, u := range []*models.User{&deleted, &live} {
+		require.NoError(t, database.DB.Create(u).Error)
+		require.NoError(t, database.DB.Create(&models.Membership{UserID: u.ID, OrganizationID: org.ID, Role: "member"}).Error)
+	}
+	require.NoError(t, database.DB.Delete(&deleted).Error)
+	path := "/v1/orgs/" + org.Name + "/members/"
+
+	status, body := sendJSON(t, app, "DELETE", tok, path+strings.ToUpper(live.Username), "")
+	require.Equal(t, 404, status, body)
+	assert.True(t, liveMembership(t, org.ID, deleted.ID))
+	assert.True(t, liveMembership(t, org.ID, live.ID))
+
+	status, body = sendJSON(t, app, "DELETE", tok, path+deleted.Username, "")
+	require.Equal(t, 204, status, body)
+	assert.False(t, liveMembership(t, org.ID, deleted.ID))
+	assert.True(t, liveMembership(t, org.ID, live.ID))
+
+	status, body = sendJSON(t, app, "DELETE", tok, path+live.Username, "")
+	require.Equal(t, 204, status, body)
+	assert.False(t, liveMembership(t, org.ID, live.ID))
 }

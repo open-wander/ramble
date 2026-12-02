@@ -285,6 +285,9 @@ type HandlersJobSummary struct {
 
 // HandlersOrgMemberResponse defines model for handlers.OrgMemberResponse.
 type HandlersOrgMemberResponse struct {
+	// Deleted Example: false
+	Deleted bool `json:"deleted"`
+
 	// Role Example: owner
 	Role HandlersOrgMemberResponseRole `json:"role"`
 
@@ -627,7 +630,7 @@ type ClientInterface interface {
 
 	// ListOrgMembers List the members of an organization
 	//
-	// List the live members of an organization as a JSON array of username and role, ordered by username ignoring case. Only a member of the organization may list its members; anyone else gets 403. Needs a read token.
+	// List the members of an organization as a JSON array of username, role and deleted, ordered by username ignoring case. A member whose account was deleted is still listed with deleted true, so an owner can find the username needed to remove them. Only a member of the organization may list its members; anyone else gets 403. Needs a read token.
 	//
 	// Corresponds with GET /v1/orgs/{name}/members (the `ListOrgMembers` operationId).
 	ListOrgMembers(ctx context.Context, name string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -973,7 +976,7 @@ func (c *Client) UpdateOrg(ctx context.Context, name string, body UpdateOrgJSONR
 
 // ListOrgMembers List the members of an organization
 //
-// List the live members of an organization as a JSON array of username and role, ordered by username ignoring case. Only a member of the organization may list its members; anyone else gets 403. Needs a read token.
+// List the members of an organization as a JSON array of username, role and deleted, ordered by username ignoring case. A member whose account was deleted is still listed with deleted true, so an owner can find the username needed to remove them. Only a member of the organization may list its members; anyone else gets 403. Needs a read token.
 //
 // Corresponds with GET /v1/orgs/{name}/members (the `ListOrgMembers` operationId).
 func (c *Client) ListOrgMembers(ctx context.Context, name string, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -2598,7 +2601,7 @@ type ClientWithResponsesInterface interface {
 
 	// ListOrgMembersWithResponse List the members of an organization
 	//
-	// List the live members of an organization as a JSON array of username and role, ordered by username ignoring case. Only a member of the organization may list its members; anyone else gets 403. Needs a read token.
+	// List the members of an organization as a JSON array of username, role and deleted, ordered by username ignoring case. A member whose account was deleted is still listed with deleted true, so an owner can find the username needed to remove them. Only a member of the organization may list its members; anyone else gets 403. Needs a read token.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -4813,7 +4816,7 @@ func (c *ClientWithResponses) UpdateOrgWithResponse(ctx context.Context, name st
 
 // ListOrgMembersWithResponse List the members of an organization
 //
-// List the live members of an organization as a JSON array of username and role, ordered by username ignoring case. Only a member of the organization may list its members; anyone else gets 403. Needs a read token.
+// List the members of an organization as a JSON array of username, role and deleted, ordered by username ignoring case. A member whose account was deleted is still listed with deleted true, so an owner can find the username needed to remove them. Only a member of the organization may list its members; anyone else gets 403. Needs a read token.
 //
 // Returns a wrapper object for the known response body format(s).
 //

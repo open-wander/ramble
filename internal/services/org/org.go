@@ -164,19 +164,23 @@ func FindUser(db *gorm.DB, username string) (models.User, error) {
 	return user, nil
 }
 
-// Member is one live member of an organisation.
+// Member is one membership of an organisation. Deleted marks a member whose
+// user account was deleted; the membership stays until it is removed.
 type Member struct {
 	Username string
 	Role     string
+	Deleted  bool
 }
 
-// ListMembers returns the live members of the organisation ordered by
-// username, ignoring case. Deleted users are left out. The result is never nil.
+// ListMembers returns the members of the organisation ordered by
+// username, ignoring case. Members whose account was deleted are included and
+// flagged, so an owner can find the username needed to remove them. The
+// result is never nil.
 func ListMembers(db *gorm.DB, orgID uint) ([]Member, error) {
 	members := make([]Member, 0)
 	err := db.Model(&models.Membership{}).
-		Select("users.username AS username, memberships.role AS role").
-		Joins("JOIN users ON users.id = memberships.user_id AND users.deleted_at IS NULL").
+		Select("users.username AS username, memberships.role AS role, users.deleted_at IS NOT NULL AS deleted").
+		Joins("JOIN users ON users.id = memberships.user_id").
 		Where("memberships.organization_id = ?", orgID).
 		Order("LOWER(users.username), users.id").
 		Scan(&members).Error
@@ -410,24 +414,74 @@ func lockedActorRole(tx *gorm.DB, orgID, actorID uint) (string, error) {
 	return role, err
 }
 
-// findMemberUser resolves a username, ignoring case, among the users holding
-// a live membership of the organisation. Unlike FindUser it also returns
-// soft-deleted accounts, so their membership can still be removed. A live
-// account is preferred when usernames differ only by case.
+// findMemberUser resolves a username among the users holding a live
+// membership of the organisation. Unlike FindUser it also returns soft-deleted
+// accounts, so their membership can still be removed. A username that matches
+// a member exactly wins; otherwise a case-insensitive match is used only when
+// it is unambiguous. Usernames differing only by case can coexist when one
+// account is deleted, and removing the wrong member must never happen, so an
+// ambiguous match returns ErrNotMember.
 func findMemberUser(tx *gorm.DB, orgID uint, username string) (models.User, error) {
-	var u models.User
-	err := tx.Unscoped().Model(&models.User{}).
-		Joins("JOIN memberships ON memberships.user_id = users.id AND memberships.organization_id = ? AND memberships.deleted_at IS NULL", orgID).
-		Where("LOWER(users.username) = LOWER(?)", username).
-		Order("users.deleted_at IS NOT NULL, users.id").
-		First(&u).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return models.User{}, ErrNotMember
+	members := func() *gorm.DB {
+		return tx.Unscoped().Model(&models.User{}).
+			Joins("JOIN memberships ON memberships.user_id = users.id AND memberships.organization_id = ? AND memberships.deleted_at IS NULL", orgID)
 	}
-	if err != nil {
+	var matches []models.User
+	if err := members().Where("users.username = ?", username).Limit(2).Find(&matches).Error; err != nil {
 		return models.User{}, fmt.Errorf("org: load member user: %w", err)
 	}
-	return u, nil
+	if len(matches) == 0 {
+		if err := members().Where("LOWER(users.username) = LOWER(?)", username).Limit(2).Find(&matches).Error; err != nil {
+			return models.User{}, fmt.Errorf("org: load member user: %w", err)
+		}
+	}
+	if len(matches) != 1 {
+		return models.User{}, ErrNotMember
+	}
+	return matches[0], nil
+}
+
+// ChangeMemberRole sets the role of a membership of the organisation without
+// checking who asks, for callers acting without an actor. The organisation row
+// is locked, and demoting the last live owner returns ErrLastOwner. It
+// returns the membership with its user preloaded (zero for a deleted account)
+// and the previous role. A membership of another organisation is ErrNotMember.
+func ChangeMemberRole(db *gorm.DB, orgID, membershipID uint, role string) (models.Membership, string, error) {
+	var m models.Membership
+	var oldRole string
+	err := db.Transaction(func(tx *gorm.DB) error {
+		if err := lockOrg(tx, orgID); err != nil {
+			return err
+		}
+		parsed, err := ParseRole(role)
+		if err != nil {
+			return err
+		}
+		err = tx.Where("id = ? AND organization_id = ?", membershipID, orgID).First(&m).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return ErrNotMember
+		}
+		if err != nil {
+			return fmt.Errorf("org: load membership: %w", err)
+		}
+		oldRole = m.Role
+		if m.Role == RoleOwner && parsed != RoleOwner {
+			if err := keepsAnOwner(tx, orgID, m.UserID); err != nil {
+				return err
+			}
+		}
+		if err := tx.Model(&m).Update("role", parsed).Error; err != nil {
+			return fmt.Errorf("org: update role: %w", err)
+		}
+		if err := tx.Preload("User").First(&m, m.ID).Error; err != nil {
+			return fmt.Errorf("org: reload membership: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return models.Membership{}, "", err
+	}
+	return m, oldRole, nil
 }
 
 // removeMembership soft-deletes the live membership. The caller holds the

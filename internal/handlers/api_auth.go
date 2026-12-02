@@ -211,6 +211,12 @@ type authFailLimiter struct {
 	entries map[string]*authFailEntry
 	max     int
 	window  time.Duration
+
+	// now is the clock; tests replace it. lastSweep is when expired entries
+	// were last dropped and sweeps counts the sweeps, for tests.
+	now       func() time.Time
+	lastSweep time.Time
+	sweeps    int
 }
 
 // NewAPIAuthFailLimiter returns a fresh limiter on failed token authentication
@@ -222,12 +228,13 @@ type authFailLimiter struct {
 // SkipSuccessfulRequests. Token use from a shared NAT or CI egress can be
 // locked out by 20 bad tokens from the same address. It needs no token, so it can run before auth. The store
 // is in memory, so the limit applies per replica; expired entries are dropped
-// lazily to keep it bounded. Do not make it a package variable.
+// by a sweep at most once per window to keep it bounded. Do not make it a package variable.
 func NewAPIAuthFailLimiter() fiber.Handler {
 	l := &authFailLimiter{
 		entries: make(map[string]*authFailEntry),
 		max:     apiAuthFailLimit,
 		window:  apiAuthFailWindow,
+		now:     time.Now,
 	}
 	return l.handle
 }
@@ -254,7 +261,7 @@ func (l *authFailLimiter) blocked(ip string) bool {
 	if !ok {
 		return false
 	}
-	if time.Since(e.start) >= l.window {
+	if l.now().Sub(e.start) >= l.window {
 		delete(l.entries, ip)
 		return false
 	}
@@ -264,14 +271,20 @@ func (l *authFailLimiter) blocked(ip string) bool {
 func (l *authFailLimiter) fail(ip string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	now := time.Now()
-	for k, e := range l.entries {
-		if now.Sub(e.start) >= l.window {
-			delete(l.entries, k)
+	now := l.now()
+	if now.Sub(l.lastSweep) >= l.window {
+		for k, e := range l.entries {
+			if now.Sub(e.start) >= l.window {
+				delete(l.entries, k)
+			}
 		}
+		l.lastSweep = now
+		l.sweeps++
 	}
 	e, ok := l.entries[ip]
-	if !ok {
+	if !ok || now.Sub(e.start) >= l.window {
+		// The sweep runs only once per window, so the caller's own expired
+		// entry starts a new window here.
 		l.entries[ip] = &authFailEntry{count: 1, start: now}
 		return
 	}

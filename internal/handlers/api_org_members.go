@@ -14,6 +14,7 @@ import (
 type OrgMemberResponse struct {
 	Username string `json:"username" validate:"required" example:"alice"`
 	Role     string `json:"role" validate:"required" enums:"owner,member" example:"owner"`
+	Deleted  bool   `json:"deleted" validate:"required" example:"false"`
 }
 
 // PutOrgMemberRequest is the body of PUT /v1/orgs/{name}/members/{username}.
@@ -23,7 +24,7 @@ type PutOrgMemberRequest struct {
 
 // ListOrgMembersAPI godoc
 // @Summary List the members of an organization
-// @Description List the live members of an organization as a JSON array of username and role, ordered by username ignoring case. Only a member of the organization may list its members; anyone else gets 403. Needs a read token.
+// @Description List the members of an organization as a JSON array of username, role and deleted, ordered by username ignoring case. A member whose account was deleted is still listed with deleted true, so an owner can find the username needed to remove them. Only a member of the organization may list its members; anyone else gets 403. Needs a read token.
 // @Tags orgs
 // @Produce json
 // @Security bearerAuth
@@ -62,7 +63,7 @@ func ListOrgMembersAPI(c *fiber.Ctx) error {
 	}
 	out := make([]OrgMemberResponse, 0, len(members))
 	for _, m := range members {
-		out = append(out, OrgMemberResponse{Username: m.Username, Role: m.Role})
+		out = append(out, OrgMemberResponse{Username: m.Username, Role: m.Role, Deleted: m.Deleted})
 	}
 	return c.JSON(out)
 }

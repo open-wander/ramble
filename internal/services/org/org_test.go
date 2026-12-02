@@ -604,7 +604,8 @@ func TestListMembers(t *testing.T) {
 	got, err := ListMembers(database.DB, o.ID)
 	require.NoError(t, err)
 	assert.Equal(t, []Member{
-		{"lm-alpha", RoleMember}, {"lm-Bravo", RoleMember}, {"lm-owner", RoleOwner},
+		{Username: "lm-alpha", Role: RoleMember}, {Username: "lm-Bravo", Role: RoleMember},
+		{Username: "lm-deleted", Role: RoleMember, Deleted: true}, {Username: "lm-owner", Role: RoleOwner},
 	}, got)
 
 	empty, err := ListMembers(database.DB, 0)
@@ -628,4 +629,61 @@ func TestLastOwner_IgnoresDeletedUsers(t *testing.T) {
 	_, err = SetMemberRole(database.DB, o.ID, owner.ID, "lo-owner", RoleMember)
 	require.ErrorIs(t, err, ErrLastOwner)
 	require.NoError(t, RemoveMember(database.DB, o.ID, ghost.ID))
+}
+
+func TestListMembers_IncludesDeleted(t *testing.T) {
+	owner := mkUser(t, "lmd-owner")
+	gone := mkUser(t, "lmd-gone")
+	o := mkOrg(t, "lmd-org", owner)
+	_, err := AddMember(database.DB, o.ID, gone.Username, RoleMember)
+	require.NoError(t, err)
+	require.NoError(t, database.DB.Delete(&gone).Error)
+
+	got, err := ListMembers(database.DB, o.ID)
+	require.NoError(t, err)
+	assert.Equal(t, []Member{
+		{Username: "lmd-gone", Role: RoleMember, Deleted: true},
+		{Username: "lmd-owner", Role: RoleOwner},
+	}, got)
+}
+
+func TestChangeMemberRole(t *testing.T) {
+	owner := mkUser(t, "cmr-owner")
+	other := mkUser(t, "cmr-other")
+	ghost := mkUser(t, "cmr-ghost")
+	o := mkOrg(t, "cmr-org", owner)
+	otherOrg := mkOrg(t, "cmr-org2", other)
+	for _, u := range []models.User{other, ghost} {
+		_, err := AddMember(database.DB, o.ID, u.Username, RoleMember)
+		require.NoError(t, err)
+	}
+	mid := func(u models.User) uint { return membershipRows(t, o.ID, u.ID)[0].ID }
+
+	_, _, err := ChangeMemberRole(database.DB, o.ID, mid(other), "admin")
+	require.ErrorIs(t, err, ErrInvalidRole)
+	_, _, err = ChangeMemberRole(database.DB, 0, mid(other), RoleOwner)
+	require.ErrorIs(t, err, ErrNotFound)
+	_, _, err = ChangeMemberRole(database.DB, o.ID, membershipRows(t, otherOrg.ID, other.ID)[0].ID, RoleOwner)
+	require.ErrorIs(t, err, ErrNotMember, "a membership of another organisation")
+	_, _, err = ChangeMemberRole(database.DB, o.ID, mid(owner), RoleMember)
+	require.ErrorIs(t, err, ErrLastOwner)
+
+	m, old, err := ChangeMemberRole(database.DB, o.ID, mid(other), RoleOwner)
+	require.NoError(t, err)
+	assert.Equal(t, RoleMember, old)
+	assert.Equal(t, RoleOwner, m.Role)
+	assert.Equal(t, "cmr-other", m.User.Username)
+
+	// A deleted owner does not count: the live owner stays the last owner.
+	_, _, err = ChangeMemberRole(database.DB, o.ID, mid(ghost), RoleOwner)
+	require.NoError(t, err)
+	require.NoError(t, database.DB.Delete(&ghost).Error)
+	_, _, err = ChangeMemberRole(database.DB, o.ID, mid(other), RoleMember)
+	require.NoError(t, err, "another live owner remains")
+	_, _, err = ChangeMemberRole(database.DB, o.ID, mid(owner), RoleMember)
+	require.ErrorIs(t, err, ErrLastOwner)
+
+	m, _, err = ChangeMemberRole(database.DB, o.ID, mid(ghost), RoleMember)
+	require.NoError(t, err)
+	assert.Equal(t, RoleMember, m.Role)
 }

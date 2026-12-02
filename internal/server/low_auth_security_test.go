@@ -44,8 +44,7 @@ func sessionApp(t *testing.T, userID uint, expired bool) *fiber.App {
 
 	app := fiber.New(fiberConfig(engine))
 	useRequestLogging(app, logger.Log)
-	useSecurityMiddleware(app, false)
-	useSessionMiddleware(app, "test")
+	useRequestMiddleware(app, false, "test")
 	app.Get("/_test/login", func(c *fiber.Ctx) error {
 		sess, err := handlers.Store.Get(c)
 		if err != nil {

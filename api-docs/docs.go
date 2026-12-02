@@ -922,7 +922,7 @@ const docTemplate = `{
                         "bearerAuth": []
                     }
                 ],
-                "description": "List the live members of an organization as a JSON array of username and role, ordered by username ignoring case. Only a member of the organization may list its members; anyone else gets 403. Needs a read token.",
+                "description": "List the members of an organization as a JSON array of username, role and deleted, ordered by username ignoring case. A member whose account was deleted is still listed with deleted true, so an owner can find the username needed to remove them. Only a member of the organization may list its members; anyone else gets 403. Needs a read token.",
                 "produces": [
                     "application/json"
                 ],
@@ -2672,10 +2672,15 @@ const docTemplate = `{
         "handlers.OrgMemberResponse": {
             "type": "object",
             "required": [
+                "deleted",
                 "role",
                 "username"
             ],
             "properties": {
+                "deleted": {
+                    "type": "boolean",
+                    "example": false
+                },
                 "role": {
                     "type": "string",
                     "enum": [
