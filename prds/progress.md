@@ -1310,3 +1310,13 @@ PATTERN: provider - tfplugindocs needs a real terraform binary (an OpenTofu shim
 - Phase 18 code work is complete; 18.3 operator steps done except the optional runner group restriction.
 - PATTERN: [logging] - log message keys must be string literals (TestServerLogMessagesAreEventKeys); a shared error helper takes a flag, not the key.
 - PATTERN: [htmx] - the layout swaps 4xx bodies into the target; for row actions, retarget the error to a message line rather than replacing or freezing the row.
+
+## 2026-12-03 - 18.3 verified
+
+- v0.6.1 released through the gated workflow; the provider regenerated its client and released v0.2.0 with a GPG-signed checksum file.
+- Release approvals cut from four to one (#88): `release-approval` holds only the reviewer gate, `release` holds the secrets with no reviewers.
+- Provider tag-release moved from pull_request_target to push on main (provider #15): GitHub now blocks pull_request_target on public repositories by default. v0.2.0 was tagged by hand because #14 merged before the fix.
+- Ramble's tags ruleset no longer restricts creation: bump-version pushes the tag with GITHUB_TOKEN, which cannot be a bypass actor.
+- Unused repository secrets (SSH, Tailscale, Docker and the repository copies of release secrets) removed by the operator; docs/deployment.md now lists the `release` environment secrets.
+- PATTERN: [actions] - required reviewers prompt once per job, not per run; put the reviewer on one gate environment for the first job and the secrets on a reviewer-less environment for the rest.
+- PATTERN: [actions] - a tag ruleset that restricts creation blocks GITHUB_TOKEN pushes, and GITHUB_TOKEN cannot be added to a bypass list.

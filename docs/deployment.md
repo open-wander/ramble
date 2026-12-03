@@ -37,14 +37,20 @@ Production runs on a single server with:
 
 ## GitHub Secrets Required
 
-Add these secrets to your repository (Settings > Secrets and variables > Actions):
+The release workflow reads its secrets from the `release` environment
+(Settings > Environments > release), not from repository secrets:
 
-| Secret | Description | Example |
-|--------|-------------|---------|
-| `SSH_PRIVATE_KEY` | Private SSH key for server access | Contents of ~/.ssh/id_ed25519 |
-| `SSH_HOST` | Production server hostname or IP | server.example.com |
-| `SSH_USER` | SSH username | deploy |
-| `SSH_PORT` | SSH port | 22 |
+| Secret | Description |
+|--------|-------------|
+| `NOMAD_ADDR` | Address of the production Nomad cluster |
+| `NOMAD_TOKEN` | Nomad ACL token allowed to submit the ramble job |
+| `NOMAD_DATACENTER` | Nomad datacenter for the job |
+| `HOMEBREW_TAP_TOKEN` | Token that can push to the Homebrew tap |
+| `RELEASE_APP_PRIVATE_KEY` | Private key (full PEM) of the release GitHub App |
+
+The App's client ID is a repository variable, `RELEASE_APP_CLIENT_ID`
+(Settings > Secrets and variables > Actions > Variables). See
+`.github/rulesets/README.md` for the environments.
 
 ## Triggering a Release
 
@@ -168,13 +174,14 @@ ssh user@server "cd /opt/wander && docker compose pull ramble && docker compose 
 
 ## Troubleshooting
 
-### Deployment failed - SSH connection
+### Deployment failed
 
 Check that:
-- SSH_PRIVATE_KEY secret is set correctly (include full key with headers)
-- SSH_HOST and SSH_USER are correct
-- Server allows connections from GitHub Actions IPs
-- SSH key is authorized on the server
+- `NOMAD_ADDR` in the `release` environment is the production cluster's full
+  URL, including the scheme (an empty value fails with
+  `unsupported protocol scheme ""`)
+- `NOMAD_TOKEN` is valid and allowed to submit the job
+- The self-hosted runner is online and can reach the Nomad API
 
 ### Container won't start
 
