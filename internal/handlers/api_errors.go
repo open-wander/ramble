@@ -18,6 +18,7 @@ const (
 	codeNotFound          = "not_found"
 	codeMethodNotAllowed  = "method_not_allowed"
 	codeBadRequest        = "bad_request"
+	codePayloadTooLarge   = "payload_too_large"
 	codeConflict          = "conflict"
 	codeOrgNotEmpty       = "org_not_empty"
 	codeLastOwner         = "last_owner"
@@ -87,6 +88,8 @@ func APIErrorHandler(c *fiber.Ctx, err error) error {
 			status, code, msg = fe.Code, codeNotFound, "not found"
 		case fiber.StatusMethodNotAllowed:
 			status, code, msg = fe.Code, codeMethodNotAllowed, "method not allowed"
+		case fiber.StatusRequestEntityTooLarge:
+			status, code, msg = fe.Code, codePayloadTooLarge, "request body too large"
 		case fiber.StatusTooManyRequests:
 			status, code, msg = fe.Code, codeRateLimited, "too many requests"
 		}

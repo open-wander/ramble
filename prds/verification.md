@@ -1,7 +1,23 @@
+# Re-verification: programmatic management (#65)
+
+Date: 2026-12-03
+Scope: ramble main after v0.6.1 (Phase 18) and terraform-provider-ramble v0.2.0. Only the requirements the 2026-11-27 run below left PARTIAL were re-checked, by hand. Everything that passed then was not re-run; its mutation sweep still stands.
+
+| Requirement | 2026-11-27 | Now | Evidence |
+|---|---|---|---|
+| US-009 | PARTIAL | PASS | The PRD now names the audit action `resource.reset_webhook`, matching the code (18.8). |
+| US-014 | PARTIAL | PASS | The PRD records acceptance tests against Ramble built from source (18.8). Provider PR #16 adds `TestAccResource_namespaceChange`: moving a resource to an organisation plans a replace. Passes against a local Ramble with OpenTofu; fails with "expected Replace, got update" when the replace modifier is removed. |
+| US-015 | PARTIAL | PASS | The PRD matches the built flow (18.8). The whole chain ran in production: notify-provider (v0.6.1), regenerate (provider #14), tag (v0.2.0) and GPG-signed release. Tag-release moved to a push trigger (provider #15). No test checks the App token's scope; accepted, because workflow YAML is reviewed rather than unit-tested. |
+| FR-6 | PARTIAL | PASS | Expired cookie sessions on /v1 now reach the /v1 handlers (`low_auth_security_test.go`). An over-size body on /v1 now answers `413 payload_too_large` instead of `500 internal_error`. `TestAPIErrorHandler_BodyLimit` sends the body to a real listener, and it failed before the fix. |
+
+The PRD moved to `done/`. Phases 17 and 18 are collapsed into `TASKS-archive.md`.
+
+---
+
 # Verification and security review: programmatic management (#65)
 
 Date: 2026-11-27
-Scope: ramble main at c757ae0..be86320 (v0.6.0) and terraform-provider-ramble v0.1.0, against prds/active/prd-programmatic-management.md. Run after the release, at the operator's call.
+Scope: ramble main at c757ae0..be86320 (v0.6.0) and terraform-provider-ramble v0.1.0, against prds/done/prd-programmatic-management.md. Run after the release, at the operator's call.
 
 Method:
 - norman verify, single rigor: one verifier for each of US-001..US-015, FR-5, FR-6, FR-7 and FR-8.

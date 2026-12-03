@@ -638,6 +638,7 @@ and may change. Unknown `/v1` paths return `404 not_found` in the same shape.
 | 405 | `method_not_allowed` | Method not supported on this path |
 | 409 | `conflict` | The name or version is already taken |
 | 409 | `last_owner` | The change would leave the organization without an owner |
+| 413 | `payload_too_large` | The request body is over the server's limit (4 MB) |
 | 422 | `invalid_name`, `invalid_type`, `invalid_repository_url`, `invalid_version`, `invalid_tags`, `immutable_field`, `invalid_role` | A field failed validation or cannot be changed (see the endpoint); `invalid_name` and `immutable_field` apply to resources and organizations, `invalid_role` to organization members |
 | 429 | `rate_limited` | Too many requests |
 | 500 | `internal_error` | Unexpected server or database error |
