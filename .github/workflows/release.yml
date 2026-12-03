@@ -26,19 +26,20 @@ permissions:
   # storage record on org repositories; without this it warns on every release.
   artifact-metadata: write
 
-# Every job that creates the tag or reads a deployment secret uses the
-# `release` environment. The environment needs required reviewers and a
-# deployment branch policy of `main` only, and the deployment
-# secrets (NOMAD_*, HOMEBREW_TAP_TOKEN, RELEASE_APP_PRIVATE_KEY) must be
-# environment secrets, not repository secrets: a repository secret is readable
-# from any branch a write collaborator pushes. Approving bump-version starts a
-# release; deploy and notify-provider ask for approval again when they start.
+# One approval per release. bump-version uses the `release-approval`
+# environment (required reviewers, deployment branch `main` only, no secrets);
+# every later job needs it, so rejecting it stops the run. Jobs that read a
+# deployment secret use the `release` environment (deployment branch `main`
+# only, no reviewers), which holds NOMAD_*, HOMEBREW_TAP_TOKEN and
+# RELEASE_APP_PRIVATE_KEY as environment secrets: a repository secret would be
+# readable from any branch a write collaborator pushes, and code reaches `main`
+# only through a reviewed pull request.
 # build-and-push uses only GITHUB_TOKEN; the self-hosted runner itself is
 # protected by its runner group, which allows only this workflow on main.
 jobs:
   bump-version:
     if: github.ref == 'refs/heads/main'
-    environment: release
+    environment: release-approval
     runs-on: ubuntu-26.04
     outputs:
       new_version: ${{ steps.bump.outputs.new_version }}

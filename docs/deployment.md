@@ -48,11 +48,11 @@ Add these secrets to your repository (Settings > Secrets and variables > Actions
 
 ## Triggering a Release
 
-Releases run only from `main`. The release jobs use the `release` environment,
-which has required reviewers: approve the run when it starts, again before the
-deploy, and again before the Terraform provider is notified (Actions > the run
-> Review deployments). See `.github/rulesets/README.md` for the environment and
-its secrets.
+Releases run only from `main` and need one approval: when the run starts,
+bump-version waits on the `release-approval` environment (Actions > the run >
+Review deployments). The build, deploy and provider notification then run
+without further prompts, using the secrets in the `release` environment. See
+`.github/rulesets/README.md` for both environments.
 
 ### Option 1: GitHub Actions UI
 
