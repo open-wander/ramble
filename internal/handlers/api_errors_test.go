@@ -3,7 +3,10 @@ package handlers
 import (
 	"errors"
 	"io"
+	"net"
+	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/gofiber/fiber/v2"
@@ -37,6 +40,7 @@ func TestAPIErrorHandler(t *testing.T) {
 	app.Get("/v1/_missing", func(c *fiber.Ctx) error { return fiber.NewError(404, "secret missing") })
 	app.Get("/v1/_method", func(c *fiber.Ctx) error { return fiber.NewError(405, "secret method") })
 	app.Get("/v1/_slow", func(c *fiber.Ctx) error { return fiber.NewError(429, "secret slow") })
+	app.Get("/v1/_big", func(c *fiber.Ctx) error { return fiber.NewError(413, "secret big") })
 	app.Get("/other/_boom", func(c *fiber.Ctx) error { return errors.New("secret detail") })
 
 	tests := []struct {
@@ -52,6 +56,7 @@ func TestAPIErrorHandler(t *testing.T) {
 		{"/v1/_missing", 404, "not_found", "not found"},
 		{"/v1/_method", 405, "method_not_allowed", "method not allowed"},
 		{"/v1/_slow", 429, "rate_limited", "too many requests"},
+		{"/v1/_big", 413, "payload_too_large", "request body too large"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.path, func(t *testing.T) {
@@ -72,6 +77,25 @@ func TestAPIErrorHandler(t *testing.T) {
 		assert.Equal(t, "secret detail", string(body))
 		assert.Contains(t, resp.Header.Get("Content-Type"), "text/plain")
 	})
+}
+
+// TestAPIErrorHandler_BodyLimit sends an over-size body to a real listener:
+// fasthttp rejects it before routing and Fiber passes the error to the
+// ErrorHandler, which app.Test cannot reach.
+func TestAPIErrorHandler_BodyLimit(t *testing.T) {
+	app := fiber.New(fiber.Config{BodyLimit: 16, ErrorHandler: APIErrorHandler, DisableStartupMessage: true})
+	app.Post("/v1/_echo", func(c *fiber.Ctx) error { return c.SendString("ok") })
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	go func() { _ = app.Listener(ln) }()
+	t.Cleanup(func() { _ = app.Shutdown() })
+
+	resp, err := http.Post("http://"+ln.Addr().String()+"/v1/_echo", "application/json", strings.NewReader(strings.Repeat("a", 64)))
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	assert.Equal(t, 413, resp.StatusCode)
+	assert.JSONEq(t, `{"error":{"code":"payload_too_large","message":"request body too large"}}`, string(body))
 }
 
 // TestAPIRoutes_NotFound hits every /v1 route with an input that matches
