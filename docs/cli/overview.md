@@ -50,6 +50,13 @@ The CLI respects standard Nomad environment variables:
 | `NOMAD_CLIENT_CERT` | Path to client certificate |
 | `NOMAD_CLIENT_KEY` | Path to client key |
 | `RAMBLE_TOKEN` | Ramble API token; overrides the token stored by `ramble login` for the default registry only (see [Authentication](/docs/cli/auth)) |
+| `RAMBLE_NO_UPDATE_CHECK` | Set to any value to turn off the update check (see below) |
+
+## Update Check
+
+Once a day at most, the CLI asks the GitHub Releases API for the latest Ramble release and prints a notice on stderr if it is newer than the installed version. The request carries no identifier, and the result is cached in your user cache directory (`ramble/update-check.json`). Homebrew installs are told to run `brew upgrade ramble`; other installs get the download link.
+
+The check is skipped for `ramble server`, for development builds, when `RAMBLE_NO_UPDATE_CHECK` is set, and when `CI` is set.
 
 ## Global Flags
 

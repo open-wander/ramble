@@ -264,3 +264,63 @@ func TestCompareVersions_MixedVPrefix(t *testing.T) {
 	result = compareVersions("v1.0.0", "1.1.0", "https://example.com")
 	assert.NotNil(t, result)
 }
+
+func TestDisabled(t *testing.T) {
+	tests := []struct {
+		name    string
+		noCheck string
+		ci      string
+		want    bool
+	}{
+		{"neither set", "", "", false},
+		{"opt-out set", "1", "", true},
+		{"CI set", "", "true", true},
+		{"both set", "1", "true", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv(EnvNoUpdateCheck, tt.noCheck)
+			t.Setenv("CI", tt.ci)
+			assert.Equal(t, tt.want, Disabled())
+		})
+	}
+}
+
+func TestCheckForUpdate_DisabledSkipsNetworkAndCache(t *testing.T) {
+	t.Setenv(EnvNoUpdateCheck, "1")
+	t.Setenv("CI", "")
+	cacheDir := t.TempDir()
+	t.Setenv("XDG_CACHE_HOME", cacheDir)
+	t.Setenv("HOME", cacheDir)
+
+	// A fresh cache claiming a newer release: an enabled check would report it
+	// without touching the network.
+	saveCache(&cacheData{LastCheck: time.Now(), LatestVersion: "v99.0.0", ReleaseURL: "https://example.com"})
+
+	assert.Nil(t, CheckForUpdate("v1.0.0"))
+}
+
+func TestUpgradeHint(t *testing.T) {
+	const dl = "https://example.com/ramble.tar.gz"
+	tests := []struct {
+		name    string
+		exe     string
+		goos    string
+		want    string
+		notWant string
+	}{
+		{"homebrew cask", "/opt/homebrew/Caskroom/ramble/0.6.2/ramble", "darwin", "brew upgrade ramble", "curl"},
+		{"homebrew formula", "/home/linuxbrew/.linuxbrew/Cellar/ramble/0.6.2/bin/ramble", "linux", "brew upgrade ramble", "curl"},
+		{"manual darwin", "/usr/local/bin/ramble", "darwin", "curl -L " + dl, "brew"},
+		{"manual linux", "/usr/local/bin/ramble", "linux", "curl -L " + dl, "brew"},
+		{"windows", `C:\tools\ramble.exe`, "windows", "Download: " + dl, "brew"},
+		{"unknown path", "", "linux", "curl -L " + dl, "brew"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := upgradeHint(tt.exe, tt.goos, dl)
+			assert.Contains(t, got, tt.want)
+			assert.NotContains(t, got, tt.notWant)
+		})
+	}
+}
