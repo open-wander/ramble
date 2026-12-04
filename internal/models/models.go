@@ -150,6 +150,15 @@ type SiteSetting struct {
 	Value string `gorm:"type:text"`
 }
 
+// Installation holds this deployment's anonymous update-check ID. The table
+// has one row, with id 1, so replicas sharing a database share one ID. There
+// is no gorm.Model: a soft-deleted row would hide the ID from the next read.
+type Installation struct {
+	ID         uint   `gorm:"primaryKey;autoIncrement:false"`
+	InstanceID string `gorm:"type:char(32);not null"`
+	CreatedAt  time.Time
+}
+
 // AuditLog records security-relevant actions for compliance and debugging
 // Uses explicit fields instead of gorm.Model to prevent soft deletes and ensure immutability
 type AuditLog struct {

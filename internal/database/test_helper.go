@@ -60,6 +60,7 @@ func SetupTestDB() (*gorm.DB, func()) {
 		&models.Tag{},
 		&models.PackRequest{},
 		&models.SiteSetting{},
+		&models.Installation{},
 		&models.AuditLog{},
 		&models.APIToken{},
 	)

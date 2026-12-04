@@ -1328,3 +1328,15 @@ PATTERN: provider - tfplugindocs needs a real terraform binary (an OpenTofu shim
 - CLIInstanceID returns an ID only after it is saved, so a failing write cannot inflate counts with a new ID per run.
 - Advisor plan PROCEED; review PASS with six mutations each caught by a test.
 - PATTERN: [naming] - a local wrapper around a shared package gets a distinct name (rambleupdate), so files can import both without aliases.
+
+## 2026-12-04 - 19.2 and 19.3: CLI switch and server check (parallel worktrees)
+
+- Both ran in worktrees; both workers found their worktree at an older commit (a8c4368) and fast-forwarded to d169c86 themselves. Patches applied cleanly in order.
+- Reviews MINOR. Orchestrator fixes after review:
+  - CLI: a successful refresh that finds nothing no longer falls back to the cached report (fetchResult with ok), so a withdrawn advisory is not printed once more. New test goes through Result(), mutation-checked with -overlay.
+  - CLI: the stdout test only ran with the check disabled; replaced by a test that seeds a same-day cache and asserts the notice is on stderr and not stdout (mutant writing to stdout fails it). The vacuous TestNothingOnStdout in the update package removed; Pending.wait moved to the test file.
+  - Server: the "database failure is silent" test used an unreachable host, which fails in Begin before any SQL, so GORM never traces and the silent session was untested. Now uses the test database with search_path=no_such_schema and the project GORM logger; removing the silent session fails it.
+  - Server: log message keys changed from updatecheck.EventAvailable/EventSecurity constants to the literal strings; TestServerLogMessagesAreEventKeys (internal/services/logger) caught it, which the worker had not run.
+- `ramble version` used to fetch synchronously and print to stdout; the check is removed there.
+- PATTERN: [testing] - an unreachable DSN fails at connection or Begin, before GORM's Trace; to test query-error logging, make the query itself fail on a real database (for example a search_path with no tables).
+- PATTERN: [workflow] - run the whole suite after applying worker patches: repo-wide guard tests (log key literals) live in packages a worker does not touch.

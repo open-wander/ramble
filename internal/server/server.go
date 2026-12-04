@@ -19,6 +19,7 @@ import (
 	"github.com/gofiber/fiber/v2/middleware/requestid"
 	"github.com/gofiber/swagger"
 	"github.com/gofiber/template/html/v2"
+	"github.com/open-wander/updates/updatecheck"
 	_ "rmbl/api-docs"
 	"rmbl/internal/database"
 	"rmbl/internal/handlers"
@@ -121,6 +122,7 @@ func Run(cfg Config) error {
 		port = "3000"
 	}
 	addr := ":" + port
+	startUpdateCheck(context.Background(), newUpdateChecker(database.DB, cfg.Version, logger.Log), updatecheck.Options{})
 	logStarted(logger.Log, addr, cfg.Version)
 	return app.Listen(addr)
 }
