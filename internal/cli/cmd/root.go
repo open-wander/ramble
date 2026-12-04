@@ -12,8 +12,8 @@ import (
 )
 
 var (
-	verbose     bool
-	updateCheck <-chan *update.ReleaseInfo
+	verbose       bool
+	pendingUpdate *update.Pending
 )
 
 var rootCmd = &cobra.Command{
@@ -37,26 +37,18 @@ Examples:
   ramble login                        Store an API token`,
 	PersistentPreRun: func(cmd *cobra.Command, args []string) {
 		if wantsUpdateCheck(cmd) {
-			updateCheck = update.CheckForUpdateAsync(Version)
+			pendingUpdate = update.Start(Version)
 		}
 	},
 	PersistentPostRun: func(cmd *cobra.Command, args []string) {
-		// Check if update is available (non-blocking)
-		if updateCheck != nil {
-			select {
-			case info := <-updateCheck:
-				if info != nil {
-					fmt.Fprint(os.Stderr, info.FormatUpdateMessage())
-				}
-			default:
-				// Check not complete yet, skip
-			}
-		}
+		// Never blocks: a request still in flight is skipped, and a cached
+		// notice is printed instead.
+		fmt.Fprint(os.Stderr, pendingUpdate.Result().Format())
 	},
 }
 
 // wantsUpdateCheck reports whether cmd should start the background update
-// check. version does its own check, help is not worth a network call, and
+// check. version prints only its own output, help is not worth a network call, and
 // server must write only JSON (no update notice, no network call at startup).
 func wantsUpdateCheck(cmd *cobra.Command) bool {
 	if cmd == versionCmd || cmd == serverCmd {

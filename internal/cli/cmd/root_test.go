@@ -41,12 +41,12 @@ func TestRootVersionFlagRunsNoCommand(t *testing.T) {
 	rootCmd.SetErr(&out)
 	rootCmd.SetArgs([]string{"--version"})
 	t.Cleanup(func() { rootCmd.SetArgs(nil) })
-	updateCheck = nil
+	pendingUpdate = nil
 
 	if err := rootCmd.Execute(); err != nil {
 		t.Fatalf("Execute returned error: %v", err)
 	}
-	if updateCheck != nil {
+	if pendingUpdate != nil {
 		t.Error("--version triggered the update check; it should exit before PersistentPreRun")
 	}
 	if strings.Contains(out.String(), "Usage:") {
