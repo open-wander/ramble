@@ -51,12 +51,32 @@ The CLI respects standard Nomad environment variables:
 | `NOMAD_CLIENT_KEY` | Path to client key |
 | `RAMBLE_TOKEN` | Ramble API token; overrides the token stored by `ramble login` for the default registry only (see [Authentication](/docs/cli/auth)) |
 | `RAMBLE_NO_UPDATE_CHECK` | Set to any value to turn off the update check (see below) |
+| `RAMBLE_NO_USAGE_ID` | Set to any value to leave the installation ID out of the update check (see below) |
 
 ## Update Check
 
-Once a day at most, the CLI asks the GitHub Releases API for the latest Ramble release and prints a notice on stderr if it is newer than the installed version. The request carries no identifier, and the result is cached in your user cache directory (`ramble/update-check.json`). Homebrew installs are told to run `brew upgrade ramble`; other installs get the download link.
+Once per UTC day at most, the CLI sends a check to `https://updates.openwander.org/v1/ramble/check`. The request is a JSON body with these fields and nothing else:
 
-The check is skipped for `ramble server`, for development builds, when `RAMBLE_NO_UPDATE_CHECK` is set, and when `CI` is set.
+| Field | Value |
+|-------|-------|
+| `version` | The installed Ramble version, for example `0.6.2` |
+| `os` | `linux`, `darwin`, `windows`, `freebsd` or `other` |
+| `arch` | `amd64`, `arm64`, `arm` or `other` |
+| `role` | `cli` |
+| `instance_id` | A random 32-character ID, left out when `RAMBLE_NO_USAGE_ID` is set |
+
+The installation ID is generated on the first check and stored in `~/.config/ramble/instance-id` (or `$XDG_CONFIG_HOME/ramble/instance-id`). It is random and is not derived from the machine or the user. The update service uses it to count installations.
+
+The reply lists the latest release and the published security advisories. It is cached in your user cache directory (`ramble/update-check.json`). Deleting the cache does not change the installation ID.
+
+The CLI prints on stderr:
+
+- a notice when a newer release exists;
+- a warning for each security advisory that affects the installed CLI, after every command, until you upgrade.
+
+Homebrew installs are told to run `brew upgrade ramble`; other installs get the download link. A failed check prints nothing and does not affect the command.
+
+The check is skipped for `ramble server`, `ramble version` and development builds. `RAMBLE_NO_UPDATE_CHECK` or `CI` set to any value turns the check off completely. `RAMBLE_NO_USAGE_ID` keeps the check and the notices but leaves the installation ID out, so the check is not counted.
 
 ## Global Flags
 

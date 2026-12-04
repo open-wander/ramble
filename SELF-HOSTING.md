@@ -52,6 +52,8 @@ docker pull ghcr.io/open-wander/ramble:latest
 | `ENV` | Yes | Set to `production` for production deployments |
 | `SESSION_SECRET` | Yes | Random string for session encryption |
 | `TRUSTED_PROXIES` | No | Comma-separated IPs/CIDRs your reverse proxy connects from. Only these peers may set `X-Forwarded-For`, which the rate limiters and audit log key on. Default: loopback and the RFC1918 ranges; set it to exactly your proxy's range if it connects from anywhere else |
+| `RAMBLE_NO_UPDATE_CHECK` | No | Set to any value to turn off the update check (see [Update Check](#update-check)) |
+| `RAMBLE_NO_USAGE_ID` | No | Set to any value to leave the installation ID out of the update check, so it is not counted |
 
 #### Database URL Format
 
@@ -211,6 +213,23 @@ Ramble exposes a health endpoint:
 ```bash
 curl http://localhost:3000/
 ```
+
+## Update Check
+
+The server checks for new releases and security advisories. The first check runs within 30 seconds of start, then about once every 24 hours. Each check is one request to `https://updates.openwander.org/v1/ramble/check` with a JSON body of `version`, `os`, `arch`, `role` (`server`) and `instance_id`.
+
+The installation ID is random. It is created on the first check and stored in the `installations` table, so it survives restarts and redeploys, and replicas that share a database share one ID. The update service uses it to count installations.
+
+The result is logged as JSON:
+
+| `msg` | Level | Fields |
+|-------|-------|--------|
+| `update.available` | INFO | `running`, `latest`, `release_notes_url` |
+| `update.security` | WARN | `running`, `id`, `severity`, `fixed`, `url` (one line per advisory that affects this server) |
+
+A failed check logs one DEBUG line (`update.check_failed`) and has no other effect. The check never delays start-up.
+
+`RAMBLE_NO_UPDATE_CHECK` or `CI` set to any value turns the check off; no request is made. `RAMBLE_NO_USAGE_ID` keeps the check and the log lines but leaves the installation ID out, so the check is not counted. Development builds do not check.
 
 ## Security Considerations
 

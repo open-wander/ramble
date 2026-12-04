@@ -80,9 +80,14 @@ Local server configuration: `config.example.yml` and `SELF-HOSTING.md`.
 
 ## Update check
 
-The CLI checks for a newer release at most once every 24 hours (`internal/cli/update`). It calls the GitHub releases API, caches the result in the user cache directory, and skips the check for `ramble server`, `ramble version`, dev builds, and when `RAMBLE_NO_UPDATE_CHECK` or `CI` is set.
+The CLI and the server check `https://updates.openwander.org/v1/ramble/check` through the shared client package `github.com/open-wander/updates/updatecheck`. Ramble's side is in `internal/rambleupdate` (request body, installation ID), `internal/cli/update` (CLI cache and notices) and `internal/server/update_check.go` (periodic server check).
 
-Ramble will move to `https://updates.openwander.org/v1/ramble/latest.json`, read through the shared client package in `open-wander/updates`. The server will then also check periodically and log security advisories that affect it. Until that service exists, the GitHub releases API stays in use.
+- The request body has only `version`, `os`, `arch`, `role` (`cli` or `server`) and `instance_id`. The service rejects unknown fields.
+- The CLI checks at most once per UTC day, caches the reply in the user cache directory, and prints notices on stderr only. It skips `ramble server`, `ramble version`, root help and development builds.
+- The server checks within 30 seconds of start and then about every 24 hours. It logs `update.available` (INFO) and `update.security` (WARN).
+- The CLI's installation ID is in `instance-id` in the CLI config directory; the server's is in the `installations` table.
+- `RAMBLE_NO_UPDATE_CHECK` or `CI` stops the check; `RAMBLE_NO_USAGE_ID` leaves the ID out.
+- Tests use a local TLS test server and never contact the live service.
 
 Security advisories for Ramble carry a line `Components: cli`, `Components: server` or `Components: cli, server`. `Components: none` keeps an advisory out of the update feed.
 
