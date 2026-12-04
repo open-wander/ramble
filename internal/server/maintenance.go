@@ -1,0 +1,66 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"time"
+
+	"github.com/open-wander/updates/updatecheck"
+	"gorm.io/gorm"
+
+	"rmbl/internal/services/logger"
+	"rmbl/internal/services/privacy"
+)
+
+// maintenance is the daily housekeeping job. Unlike the update check it is
+// never disabled: retention is a promise to users, not telemetry.
+type maintenance struct {
+	log            *slog.Logger
+	now            func() time.Time
+	purgeAuditLogs func(ctx context.Context, now time.Time) (int64, error)
+	eraseUsers     func(ctx context.Context) (int64, error)
+}
+
+func newMaintenance(db *gorm.DB, log *slog.Logger) *maintenance {
+	return &maintenance{
+		log: log,
+		now: time.Now,
+		purgeAuditLogs: func(ctx context.Context, now time.Time) (int64, error) {
+			return privacy.PurgeAuditLogs(ctx, db, now)
+		},
+		eraseUsers: func(ctx context.Context) (int64, error) {
+			return privacy.EraseDeletedUsers(ctx, db)
+		},
+	}
+}
+
+// run performs one pass. Each step is attempted even when the other failed;
+// failures are logged and joined into the returned error, never fatal.
+func (m *maintenance) run(ctx context.Context) error {
+	var errs []error
+
+	n, err := m.purgeAuditLogs(ctx, m.now())
+	if err != nil {
+		m.log.LogAttrs(ctx, slog.LevelWarn, "audit.purge_failed", logger.Err(err))
+		errs = append(errs, err)
+	} else if n > 0 {
+		m.log.LogAttrs(ctx, slog.LevelInfo, "audit.purged", slog.Int64("count", n))
+	}
+
+	n, err = m.eraseUsers(ctx)
+	if err != nil {
+		m.log.LogAttrs(ctx, slog.LevelWarn, "user.erase_failed", logger.Err(err))
+		errs = append(errs, err)
+	}
+	if n > 0 {
+		m.log.LogAttrs(ctx, slog.LevelInfo, "user.erased", slog.Int64("count", n))
+	}
+	return errors.Join(errs...)
+}
+
+// startMaintenance runs the job in the background: first within seconds of
+// start, then about daily. after is injectable for tests; nil uses time.After.
+func startMaintenance(ctx context.Context, m *maintenance, after func(time.Duration) <-chan time.Time) {
+	go updatecheck.Run(ctx, m.run, updatecheck.Options{After: after})
+}

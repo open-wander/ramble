@@ -76,6 +76,8 @@ func cleanupTestData(t *testing.T) {
 		"DELETE FROM nomad_resources",
 		"DELETE FROM tags WHERE name = 'popular-tag'",
 		"DELETE FROM users WHERE email LIKE '%@test.com'",
+		// Users erased by DeleteUser no longer have a test.com address.
+		"DELETE FROM users WHERE deleted_at IS NOT NULL AND email LIKE 'deleted-%'",
 	} {
 		if err := database.DB.Exec(q).Error; err != nil {
 			t.Errorf("cleanup %q: %v", q, err)

@@ -231,6 +231,17 @@ A failed check logs one DEBUG line (`update.check_failed`) and has no other effe
 
 `RAMBLE_NO_UPDATE_CHECK` or `CI` set to any value turns the check off; no request is made. `RAMBLE_NO_USAGE_ID` keeps the check and the log lines but leaves the installation ID out, so the check is not counted. Development builds do not check.
 
+What the update service keeps, and for how long: [openwander.org/privacy](https://openwander.org/privacy).
+
+## Data Retention
+
+The server runs a maintenance job within 30 seconds of start, then about once every 24 hours. It is not affected by the update check variables.
+
+- Audit log rows older than 12 months are deleted. A run that deletes rows logs `audit.purged` (INFO) with `count`; a failure logs `audit.purge_failed` (WARN).
+- Users deleted by an admin have their personal data erased: email, name, avatar, password hash, OAuth provider link and access token, reset and verification tokens, and API tokens. The username stays reserved so it cannot be registered again. Deletion erases immediately; the job erases users deleted before this behaviour existed and logs `user.erased` (INFO) with `count`, or `user.erase_failed` (WARN).
+
+Database backups are outside Ramble's control. Erased and purged data stays in them until they expire.
+
 ## Security Considerations
 
 1. **Use strong passwords** for database and admin accounts

@@ -91,6 +91,10 @@ The CLI and the server check `https://updates.openwander.org/v1/ramble/check` th
 
 Security advisories for Ramble carry a line `Components: cli`, `Components: server` or `Components: cli, server`. `Components: none` keeps an advisory out of the update feed.
 
+## Data retention
+
+`internal/server/maintenance.go` runs a daily job: it deletes audit log rows older than 12 months and erases soft-deleted users (`internal/services/privacy`). Admin user deletion erases personal fields in the same transaction and keeps the username reserved. The public notice at https://openwander.org/privacy states these periods; change it when they change.
+
 ## Production logs
 
 Every nomad-prod task's stdout and stderr is in Loki on the home Pi cluster (about two weeks), readable from any tailnet device with no credential. Agents with the `prod-logs` skill use it (`loki.sh '<logql>' [since] [limit]`). Raw API and the shared rules: `TydeWhatMay/infra` `platform/alloy/README.md`.

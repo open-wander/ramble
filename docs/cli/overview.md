@@ -78,6 +78,8 @@ Homebrew installs are told to run `brew upgrade ramble`; other installs get the 
 
 The check is skipped for `ramble server`, `ramble version` and development builds. `RAMBLE_NO_UPDATE_CHECK` or `CI` set to any value turns the check off completely. `RAMBLE_NO_USAGE_ID` keeps the check and the notices but leaves the installation ID out, so the check is not counted.
 
+What the update service keeps, and for how long: [openwander.org/privacy](https://openwander.org/privacy).
+
 ## Global Flags
 
 | Flag | Description |

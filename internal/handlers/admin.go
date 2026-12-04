@@ -12,8 +12,10 @@ import (
 	"rmbl/internal/models"
 	"rmbl/internal/services/logger"
 	orgsvc "rmbl/internal/services/org"
+	"rmbl/internal/services/privacy"
 
 	"github.com/gofiber/fiber/v2"
+	"gorm.io/gorm"
 )
 
 // RequireAdmin middleware ensures the user is an admin
@@ -129,10 +131,20 @@ func DeleteUser(c *fiber.Ctx) error {
 		return c.Status(400).SendString("Cannot delete your own account")
 	}
 
-	AuditLog(c, "admin.delete_user", "user", user.ID, user.Username, nil)
+	// Soft-delete keeps the username reserved; erasure drops the personal data
+	// in the same transaction so a failure leaves the user untouched.
+	err := reqDB(c).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Delete(&user).Error; err != nil {
+			return err
+		}
+		return privacy.EraseUser(tx, user.ID)
+	})
+	if err != nil {
+		logger.FromContext(c.UserContext()).LogAttrs(c.UserContext(), slog.LevelError, "admin.delete_user_failed", logger.Err(err))
+		return c.Status(500).SendString("Failed to delete user")
+	}
 
-	// Delete user (this will cascade delete resources, memberships, etc. if configured in the model)
-	reqDB(c).Delete(&user)
+	AuditLog(c, "admin.delete_user", "user", user.ID, user.Username, nil)
 
 	// Return empty response (HTMX will swap with empty content, removing the row)
 	return c.SendString("")

@@ -123,6 +123,7 @@ func Run(cfg Config) error {
 	}
 	addr := ":" + port
 	startUpdateCheck(context.Background(), newUpdateChecker(database.DB, cfg.Version, logger.Log), updatecheck.Options{})
+	startMaintenance(context.Background(), newMaintenance(database.DB, logger.Log), nil)
 	logStarted(logger.Log, addr, cfg.Version)
 	return app.Listen(addr)
 }

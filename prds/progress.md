@@ -1340,3 +1340,14 @@ PATTERN: provider - tfplugindocs needs a real terraform binary (an OpenTofu shim
 - `ramble version` used to fetch synchronously and print to stdout; the check is removed there.
 - PATTERN: [testing] - an unreachable DSN fails at connection or Begin, before GORM's Trace; to test query-error logging, make the query itself fail on a real database (for example a search_path with no tables).
 - PATTERN: [workflow] - run the whole suite after applying worker patches: repo-wide guard tests (log key literals) live in packages a worker does not touch.
+
+## 2026-12-04 - 19.4, 19.6, 19.7
+
+- 19.4: docs/cli/overview.md and SELF-HOSTING.md describe the check and link https://openwander.org/privacy (link added after the operator chose openwander.org, TydeWhatMay as controller).
+- 19.6: daily maintenance job deletes audit log rows older than 12 months.
+- 19.7: admin deletion erases personal fields and API tokens, keeps the username reserved; the daily job erases users deleted earlier. Review found the '@' marker missed users with empty or non-address emails (emails are not validated) and the deterministic placeholder could collide; both fixed.
+- PATTERN: [scheduling] - updatecheck.Run is a reusable daily-job scheduler (jittered first delay, 24h +/- 1h, recovers panics) with an injectable After.
+- PATTERN: [database] - Erase with Unscoped().Model(&User{}).Updates(map[string]any{...}) so zero values are written and soft-deleted rows are reached.
+- PATTERN: [database] - Never use '@' in an email as a marker; emails are not validated. Use an exact placeholder prefix.
+- PATTERN: [testing] - cleanupTestData matches emails by '@test.com'; erased rows need their own cleanup or -count=2 fails.
+- PATTERN: [testing] - Force a transaction failure with a Postgres trigger to test rollback paths.
