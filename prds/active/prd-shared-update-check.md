@@ -112,6 +112,27 @@ This PRD moves the CLI check to the shared service, adds a periodic check to `ra
 - [ ] `AGENTS.md` "Update check" describes the new behaviour in the present tense.
 - [ ] No document contains `open-wander.org`.
 
+### US-008: Audit log retention
+
+**Description:** As the controller, I want audit log rows deleted after 12 months so that the IP addresses and user agents in them are not kept indefinitely, as the privacy notice states.
+
+**Acceptance criteria:**
+- [ ] `ramble server` deletes `audit_logs` rows whose `created_at` is more than 12 months old (`now.AddDate(0, -12, 0)`), shortly after start and then about once a day.
+- [ ] Rows newer than the cutoff are kept, including one a minute inside it.
+- [ ] A run that deletes rows logs one `audit.purged` INFO line with the count; a run that deletes nothing logs nothing; a failure logs one `audit.purge_failed` line at WARN and the server keeps running.
+- [ ] The purge runs in development builds and is not controlled by the update check variables.
+
+### US-009: Erase personal data on account deletion
+
+**Description:** As a user, I want my personal data erased when my account is deleted, while my username stays reserved so nobody can register it and pass as me.
+
+**Acceptance criteria:**
+- [ ] When an admin deletes a user, the user row is soft-deleted as now and, in the same transaction, these fields are cleared: `Email` (set to a unique placeholder that is not an email address, because the column has a unique index), `Name`, `AvatarURL`, `PasswordHash`, `Provider`, `ProviderID`, `AccessToken`, `ResetToken`, `VerificationToken`. `Username` is kept.
+- [ ] The user's API tokens are deleted (hard delete) in the same transaction.
+- [ ] The deleted user cannot sign in with the old password, the old GitHub or GitLab identity, or an old API token; signing up again with the same username is still refused.
+- [ ] Users soft-deleted before this change are erased the same way by the daily job from US-008, once; an already erased row is left alone.
+- [ ] The `admin.delete_user` audit entry is still written, and contains no email address.
+
 ## 4. Functional requirements
 
 - FR-1: The CLI and the server must send `updatecheck.Client{UserAgent: "Ramble/<normalised version>"}.CheckProduct(ctx, "ramble", body)`, with the body from FR-2.
@@ -124,6 +145,8 @@ This PRD moves the CLI check to the shared service, adds a periodic check to `ra
 - FR-8: No error from the check may change a command's exit code or stdout, or the server's behaviour.
 - FR-9: `go.mod` must require `github.com/open-wander/updates v0.2.0` (the first tag with `CheckProduct`) or later.
 - FR-10: The Ramble release that ships this must not be cut before the update service release that serves `/v1/ramble/check` (v0.2.0) is deployed and the Ramble privacy notice covers the check.
+- FR-11: Audit log rows must not be kept longer than 12 months.
+- FR-12: Deleting a user must erase the personal fields in US-009 and the user's API tokens, keep the username reserved, and apply to users deleted before the change.
 
 ## 5. Non-goals
 
