@@ -1320,3 +1320,11 @@ PATTERN: provider - tfplugindocs needs a real terraform binary (an OpenTofu shim
 - Unused repository secrets (SSH, Tailscale, Docker and the repository copies of release secrets) removed by the operator; docs/deployment.md now lists the `release` environment secrets.
 - PATTERN: [actions] - required reviewers prompt once per job, not per run; put the reviewer on one gate environment for the first job and the secrets on a reviewer-less environment for the rest.
 - PATTERN: [actions] - a tag ruleset that restricts creation blocks GITHUB_TOKEN pushes, and GITHUB_TOKEN cannot be added to a bypass list.
+
+## 2026-12-04 - 19.1: shared update check foundation
+
+- New package internal/rambleupdate (not internal/updatecheck, which would clash with the shared package name in files importing both). Exported API for the CLI and server: Product, RoleCLI, RoleServer, EnvNoUsageID, ValidVersion, BuildCheckBody, NewInstanceID, ValidInstanceID, UsageIDDisabled, CLIInstanceID, NewClient. config.Dir() exported; configPath builds on it.
+- github.com/open-wander/updates v0.2.0 added; go.mod gains one require line, no sqlite or jsonschema build dependency.
+- CLIInstanceID returns an ID only after it is saved, so a failing write cannot inflate counts with a new ID per run.
+- Advisor plan PROCEED; review PASS with six mutations each caught by a test.
+- PATTERN: [naming] - a local wrapper around a shared package gets a distinct name (rambleupdate), so files can import both without aliases.

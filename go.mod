@@ -15,6 +15,7 @@ require (
 	github.com/jackc/pgx/v5 v5.11.0
 	github.com/markbates/goth v1.82.0
 	github.com/oapi-codegen/runtime v1.9.1
+	github.com/open-wander/updates v0.2.0
 	github.com/shareed2k/goth_fiber v0.5.0
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.0.10

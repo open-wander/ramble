@@ -218,3 +218,14 @@ func TestAddRegistryToken(t *testing.T) {
 	cfg.AddRegistry("a", "https://other.example", "ns")
 	assert.Empty(t, cfg.Registries["a"].Token, "changed URL drops token")
 }
+
+func TestDir(t *testing.T) {
+	t.Setenv("HOME", "/home/u")
+	t.Setenv("XDG_CONFIG_HOME", "/xdg")
+	assert.Equal(t, filepath.Join("/xdg", "ramble"), Dir())
+	assert.Equal(t, filepath.Join("/xdg", "ramble", "config.json"), configPath())
+
+	t.Setenv("XDG_CONFIG_HOME", "")
+	assert.Equal(t, filepath.Join("/home/u", ".config", "ramble"), Dir())
+	assert.Equal(t, filepath.Join("/home/u", ".config", "ramble", "config.json"), configPath())
+}
