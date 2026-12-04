@@ -16,7 +16,17 @@ const (
 	GitHubRepo = "open-wander/ramble"
 	// CheckInterval is how often to check for updates
 	CheckInterval = 24 * time.Hour
+	// EnvNoUpdateCheck turns the update check off when set to any non-empty
+	// value.
+	EnvNoUpdateCheck = "RAMBLE_NO_UPDATE_CHECK"
 )
+
+// Disabled reports whether the update check is turned off: by
+// RAMBLE_NO_UPDATE_CHECK, or in CI, where nobody reads the notice and the
+// shared runner IPs use up GitHub's unauthenticated rate limit.
+func Disabled() bool {
+	return os.Getenv(EnvNoUpdateCheck) != "" || os.Getenv("CI") != ""
+}
 
 // ReleaseInfo contains information about an available update
 type ReleaseInfo struct {
@@ -43,7 +53,7 @@ type cacheData struct {
 // Returns nil if current version is latest or if check fails
 func CheckForUpdate(currentVersion string) *ReleaseInfo {
 	// Skip check for dev builds
-	if currentVersion == "dev" || currentVersion == "" {
+	if currentVersion == "dev" || currentVersion == "" || Disabled() {
 		return nil
 	}
 
@@ -229,14 +239,36 @@ func (r *ReleaseInfo) FormatUpdateMessage() string {
 	sb.WriteString(fmt.Sprintf("\nA new version is available: %s (current: %s)\n", r.LatestVersion, r.CurrentVersion))
 	sb.WriteString(fmt.Sprintf("Release notes: %s\n", r.ReleaseURL))
 	sb.WriteString("\nTo update:\n")
-
-	switch runtime.GOOS {
-	case "darwin", "linux":
-		sb.WriteString(fmt.Sprintf("  curl -L %s | tar xz\n", r.DownloadURL))
-		sb.WriteString("  sudo mv ramble /usr/local/bin/\n")
-	case "windows":
-		sb.WriteString(fmt.Sprintf("  Download: %s\n", r.DownloadURL))
-	}
+	sb.WriteString(upgradeHint(installedPath(), runtime.GOOS, r.DownloadURL))
 
 	return sb.String()
+}
+
+// installedPath returns the running binary's path with symlinks resolved, so
+// a Homebrew install shows its Caskroom or Cellar path. Empty on error.
+func installedPath() string {
+	exe, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
+		return resolved
+	}
+	return exe
+}
+
+// upgradeHint returns the upgrade instructions for a binary at exePath:
+// brew for a Homebrew install, otherwise the release archive.
+func upgradeHint(exePath, goos, downloadURL string) string {
+	slashed := filepath.ToSlash(exePath)
+	if strings.Contains(slashed, "/Caskroom/") || strings.Contains(slashed, "/Cellar/") {
+		return "  brew upgrade ramble\n"
+	}
+	switch goos {
+	case "darwin", "linux":
+		return fmt.Sprintf("  curl -L %s | tar xz\n  sudo mv ramble /usr/local/bin/\n", downloadURL)
+	case "windows":
+		return fmt.Sprintf("  Download: %s\n", downloadURL)
+	}
+	return fmt.Sprintf("  %s\n", downloadURL)
 }
