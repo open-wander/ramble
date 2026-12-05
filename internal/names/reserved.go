@@ -9,7 +9,7 @@ import "strings"
 var reservedNames = map[string]struct{}{
 	// Top-level route segments registered in registerRoutes.
 	"public": {}, "favicon.ico": {}, "robots.txt": {}, ".well-known": {},
-	"sitemap.xml": {}, "swagger": {}, "api-docs": {}, "search": {},
+	"sitemap.xml": {}, "swagger": {}, "api-docs": {}, "avatars": {}, "search": {},
 	"packs": {}, "jobs": {}, "registries": {}, "docs": {}, "about": {},
 	"requests": {}, "login": {}, "signup": {}, "logout": {},
 	"forgot-password": {}, "reset-password": {}, "verify-email": {},

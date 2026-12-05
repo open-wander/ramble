@@ -72,6 +72,9 @@ func EraseUser(tx *gorm.DB, userID uint) error {
 	if err := tx.Where("user_id = ?", userID).Delete(&models.APIToken{}).Error; err != nil {
 		return fmt.Errorf("erase user %d tokens: %w", userID, err)
 	}
+	if err := tx.Where("user_id = ?", userID).Delete(&models.Avatar{}).Error; err != nil {
+		return fmt.Errorf("erase user %d avatar: %w", userID, err)
+	}
 	return nil
 }
 

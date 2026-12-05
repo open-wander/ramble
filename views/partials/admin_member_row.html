@@ -2,7 +2,7 @@
   <div class="flex items-center space-x-2">
     {{if .Membership.User.Username}}
     {{if .Membership.User.AvatarURL}}
-      <img class="h-6 w-6 rounded-full" src="{{.Membership.User.AvatarURL}}" alt="{{.Membership.User.Username}} avatar">
+      <img class="h-6 w-6 rounded-full" src="/avatars/{{.Membership.User.ID}}" alt="{{.Membership.User.Username}} avatar">
     {{else}}
       <div class="h-6 w-6 rounded-full bg-indigo-100 dark:bg-indigo-900 flex items-center justify-center text-xs font-bold text-indigo-600">
         {{slice .Membership.User.Username 0 1 | upper}}

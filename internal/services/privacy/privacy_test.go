@@ -214,3 +214,21 @@ FOR EACH ROW WHEN (OLD.username = 'badrow') EXECUTE FUNCTION fail_erase()`).Erro
 	assert.Empty(t, reload(t, db, good.ID).PasswordHash)
 	assert.Equal(t, "badrow@example.com", reload(t, db, bad.ID).Email)
 }
+
+func TestEraseUser_DeletesAvatar(t *testing.T) {
+	db := setupDB(t)
+	u := fullUser(t, db, "avataruser")
+	other := fullUser(t, db, "avatarother")
+	require.NoError(t, db.Create(&[]models.Avatar{
+		{UserID: u.ID, ContentType: "image/png", Data: []byte("x"), FetchedAt: time.Now()},
+		{UserID: other.ID, ContentType: "image/png", Data: []byte("y"), FetchedAt: time.Now()},
+	}).Error)
+
+	require.NoError(t, db.Transaction(func(tx *gorm.DB) error { return EraseUser(tx, u.ID) }))
+
+	var n int64
+	require.NoError(t, db.Model(&models.Avatar{}).Where("user_id = ?", u.ID).Count(&n).Error)
+	assert.EqualValues(t, 0, n)
+	require.NoError(t, db.Model(&models.Avatar{}).Where("user_id = ?", other.ID).Count(&n).Error)
+	assert.EqualValues(t, 1, n)
+}

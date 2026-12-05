@@ -1351,3 +1351,11 @@ PATTERN: provider - tfplugindocs needs a real terraform binary (an OpenTofu shim
 - PATTERN: [database] - Never use '@' in an email as a marker; emails are not validated. Use an exact placeholder prefix.
 - PATTERN: [testing] - cleanupTestData matches emails by '@test.com'; erased rows need their own cleanup or -count=2 fails.
 - PATTERN: [testing] - Force a transaction failure with a Postgres trigger to test rollback paths.
+
+## 2026-12-05 - 19.8
+
+- Avatars served from Ramble at /avatars/:id; the privacy notice no longer lists the GitHub avatar transfer. Review added a negative cache against fetch amplification, an erase-safe store (INSERT ... SELECT ... FOR SHARE on the live user), and an https check on redirects (NewProtectedClient checks hosts on redirect, not the scheme).
+- PATTERN: [routing] - A new top-level route segment must be added to internal/names/reserved.go (TestRegisterRoutes_TopLevelSegmentsAreReserved).
+- PATTERN: [handlers] - Read route ids with paramID, not c.ParamsInt (TestParamsIDOnlyInParamID).
+- PATTERN: [security] - security.NewProtectedClient's CheckRedirect enforces hosts but not https; wrap it when the scheme matters.
+- PATTERN: [database] - A background write that must not resurrect erased data: INSERT ... SELECT FROM users WHERE id = ? AND deleted_at IS NULL ... FOR SHARE.
