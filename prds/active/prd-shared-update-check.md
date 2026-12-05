@@ -133,6 +133,19 @@ This PRD moves the CLI check to the shared service, adds a periodic check to `ra
 - [ ] Users soft-deleted before this change are erased the same way by the daily job from US-008, once; an already erased row is left alone.
 - [ ] The `admin.delete_user` audit entry is still written, and contains no email address.
 
+### US-010: Serve avatars from Ramble
+
+**Description:** As a visitor, I want profile pictures served by Ramble itself so that my browser never contacts GitHub or GitLab, and the privacy notice can say so.
+
+**Acceptance criteria:**
+- [ ] Templates show `/avatars/<user id>` instead of the stored provider URL, for every user with an avatar.
+- [ ] `GET /avatars/:id` serves a copy stored in the database. On a miss, or a copy older than 7 days, the server fetches the user's `AvatarURL` through `security.NewProtectedClient` (allowed hosts limited to the GitHub and GitLab avatar hosts), stores it and serves it. If the fetch fails and an older copy exists, the older copy is served.
+- [ ] Only PNG, JPEG, GIF and WebP are accepted, checked by sniffing the bytes, at most 1 MiB. Anything else is not stored, and the request gets a 404.
+- [ ] Responses carry the sniffed `Content-Type`, `X-Content-Type-Options: nosniff` and a cache lifetime of one day.
+- [ ] A user with no `AvatarURL`, a deleted user, or an unknown id gets a 404, and the template's fallback is shown.
+- [ ] Erasing a user deletes the cached copy.
+- [ ] The CSP `img-src` no longer lists `https://github.com` or `https://avatars.githubusercontent.com`.
+
 ## 4. Functional requirements
 
 - FR-1: The CLI and the server must send `updatecheck.Client{UserAgent: "Ramble/<normalised version>"}.CheckProduct(ctx, "ramble", body)`, with the body from FR-2.
@@ -147,6 +160,7 @@ This PRD moves the CLI check to the shared service, adds a periodic check to `ra
 - FR-10: The Ramble release that ships this must not be cut before the update service release that serves `/v1/ramble/check` (v0.2.0) is deployed and the Ramble privacy notice covers the check.
 - FR-11: Audit log rows must not be kept longer than 12 months.
 - FR-12: Deleting a user must erase the personal fields in US-009 and the user's API tokens, keep the username reserved, and apply to users deleted before the change.
+- FR-13: Pages must not load images from GitHub or GitLab; avatars are served from Ramble.
 
 ## 5. Non-goals
 
