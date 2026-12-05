@@ -3,7 +3,7 @@
         <div class="flex items-center">
             <div class="flex-shrink-0 h-10 w-10">
                 {{if .User.AvatarURL}}
-                    <img class="h-10 w-10 rounded-full" src="{{.User.AvatarURL}}" alt="{{.User.Username}} avatar">
+                    <img class="h-10 w-10 rounded-full" src="/avatars/{{.User.ID}}" alt="{{.User.Username}} avatar">
                 {{else}}
                     <div class="h-10 w-10 rounded-full bg-indigo-100 dark:bg-indigo-900 flex items-center justify-center text-sm font-bold text-indigo-600">{{slice .User.Username 0 1 | upper}}</div>
                 {{end}}

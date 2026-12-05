@@ -20,13 +20,20 @@ type Config struct {
 	Registries      map[string]Registry `json:"registries"`
 }
 
-// configPath returns the path to the config file
-func configPath() string {
+// Dir returns the CLI configuration directory: $XDG_CONFIG_HOME/ramble, else
+// ~/.config/ramble. If the home directory cannot be found the result is
+// relative; callers that write outside config.json should check for that.
+func Dir() string {
 	if xdg := os.Getenv("XDG_CONFIG_HOME"); xdg != "" {
-		return filepath.Join(xdg, "ramble", "config.json")
+		return filepath.Join(xdg, "ramble")
 	}
 	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".config", "ramble", "config.json")
+	return filepath.Join(home, ".config", "ramble")
+}
+
+// configPath returns the path to the config file
+func configPath() string {
+	return filepath.Join(Dir(), "config.json")
 }
 
 // Load loads the config from disk

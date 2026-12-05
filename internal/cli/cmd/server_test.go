@@ -134,7 +134,7 @@ func TestServerCommandEndToEnd(t *testing.T) {
 	oldRun := runServer
 	runServer = func(server.Config) error { return boom }
 	var out bytes.Buffer
-	updateCheck = nil
+	pendingUpdate = nil
 	rootCmd.SetOut(&out)
 	rootCmd.SetErr(&out)
 	rootCmd.SetArgs([]string{"server"})
@@ -143,7 +143,7 @@ func TestServerCommandEndToEnd(t *testing.T) {
 		rootCmd.SetArgs(nil)
 		rootCmd.SetOut(nil)
 		rootCmd.SetErr(nil)
-		updateCheck = nil
+		pendingUpdate = nil
 	})
 
 	_, err := rootCmd.ExecuteC()
@@ -153,7 +153,7 @@ func TestServerCommandEndToEnd(t *testing.T) {
 	if out.Len() != 0 {
 		t.Errorf("cobra wrote output: %q", out.String())
 	}
-	if updateCheck != nil {
+	if pendingUpdate != nil {
 		t.Error("update check started for server")
 	}
 	if !strings.Contains(buf.String(), `"msg":"server.exit_error"`) {
@@ -183,7 +183,7 @@ func restoreLoggerGlobals(t *testing.T) {
 func driveRoot(t *testing.T, args ...string) (*bytes.Buffer, error) {
 	t.Helper()
 	var out bytes.Buffer
-	updateCheck = nil
+	pendingUpdate = nil
 	rootCmd.SetOut(&out)
 	rootCmd.SetErr(&out)
 	rootCmd.SetArgs(args)
@@ -191,7 +191,7 @@ func driveRoot(t *testing.T, args ...string) (*bytes.Buffer, error) {
 		rootCmd.SetArgs(nil)
 		rootCmd.SetOut(nil)
 		rootCmd.SetErr(nil)
-		updateCheck = nil
+		pendingUpdate = nil
 	})
 	_, err := rootCmd.ExecuteC()
 	return &out, err

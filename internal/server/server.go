@@ -19,6 +19,7 @@ import (
 	"github.com/gofiber/fiber/v2/middleware/requestid"
 	"github.com/gofiber/swagger"
 	"github.com/gofiber/template/html/v2"
+	"github.com/open-wander/updates/updatecheck"
 	_ "rmbl/api-docs"
 	"rmbl/internal/database"
 	"rmbl/internal/handlers"
@@ -121,6 +122,8 @@ func Run(cfg Config) error {
 		port = "3000"
 	}
 	addr := ":" + port
+	startUpdateCheck(context.Background(), newUpdateChecker(database.DB, cfg.Version, logger.Log), updatecheck.Options{})
+	startMaintenance(context.Background(), newMaintenance(database.DB, logger.Log), nil)
 	logStarted(logger.Log, addr, cfg.Version)
 	return app.Listen(addr)
 }
@@ -164,7 +167,7 @@ func useSecurityMiddleware(app *fiber.App, isProduction bool) {
 	})
 
 	app.Use(helmet.New(helmet.Config{
-		ContentSecurityPolicy:     "default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://github.com https://avatars.githubusercontent.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests;",
+		ContentSecurityPolicy:     "default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests;",
 		CrossOriginEmbedderPolicy: "unsafe-none",
 		CrossOriginResourcePolicy: "cross-origin",
 		XFrameOptions:             "DENY",
@@ -307,6 +310,9 @@ func registerRoutes(app *fiber.App) {
 
 	// SEO Routes
 	app.Get("/sitemap.xml", handlers.GenerateSitemap)
+
+	// Cached profile pictures; public because profiles are public.
+	app.Get("/avatars/:id<int>", handlers.GetAvatar)
 
 	// Swagger UI / API Docs
 	app.Get("/swagger/*", swagger.HandlerDefault)

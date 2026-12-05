@@ -1,162 +1,270 @@
+// Package update tells the CLI user about a newer release and about security
+// advisories that affect the running version. The answer comes from the shared
+// update service, never from GitHub directly.
 package update
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/open-wander/updates/productfile"
+	"github.com/open-wander/updates/updatecheck"
+
+	"rmbl/internal/rambleupdate"
 )
 
 const (
-	// GitHubRepo is the repository to check for updates
+	// GitHubRepo is the repository the release archives are downloaded from.
 	GitHubRepo = "open-wander/ramble"
-	// CheckInterval is how often to check for updates
-	CheckInterval = 24 * time.Hour
 	// EnvNoUpdateCheck turns the update check off when set to any non-empty
 	// value.
 	EnvNoUpdateCheck = "RAMBLE_NO_UPDATE_CHECK"
+
+	component  = "cli"
+	dateFormat = "2006-01-02"
+	// requestTimeout bounds the background request. The client has its own
+	// limit; this keeps the goroutine from outliving a stalled connection.
+	requestTimeout = 10 * time.Second
 )
 
 // Disabled reports whether the update check is turned off: by
-// RAMBLE_NO_UPDATE_CHECK, or in CI, where nobody reads the notice and the
-// shared runner IPs use up GitHub's unauthenticated rate limit.
+// RAMBLE_NO_UPDATE_CHECK, or in CI, where nobody reads the notice.
 func Disabled() bool {
-	return os.Getenv(EnvNoUpdateCheck) != "" || os.Getenv("CI") != ""
+	return updatecheck.Disabled(rambleupdate.Product, nil)
 }
 
-// ReleaseInfo contains information about an available update
-type ReleaseInfo struct {
-	CurrentVersion string
-	LatestVersion  string
-	DownloadURL    string
-	ReleaseURL     string
+// enabled is the guard that runs before any disk or ID access. Development
+// builds have no semantic version, so they are never checked.
+func enabled(version string) bool {
+	return !Disabled() && rambleupdate.ValidVersion(version)
 }
 
-// githubRelease represents the GitHub API response
-type githubRelease struct {
-	TagName string `json:"tag_name"`
-	HTMLURL string `json:"html_url"`
+// cacheFile is the on-disk cache: the UTC date of the last successful request
+// and the product file it returned. The field names differ from the earlier
+// GitHub-based cache so an old file reads as missing.
+type cacheFile struct {
+	Checked string          `json:"checked"`
+	File    json.RawMessage `json:"file"`
 }
 
-// cacheData stores the cached update check result
-type cacheData struct {
-	LastCheck     time.Time `json:"last_check"`
-	LatestVersion string    `json:"latest_version"`
-	ReleaseURL    string    `json:"release_url"`
+type loadedCache struct {
+	checked string
+	file    *productfile.File
 }
 
-// CheckForUpdate checks if a newer version is available
-// Returns nil if current version is latest or if check fails
-func CheckForUpdate(currentVersion string) *ReleaseInfo {
-	// Skip check for dev builds
-	if currentVersion == "dev" || currentVersion == "" || Disabled() {
+// checker holds everything that touches the outside world so tests can
+// replace it.
+type checker struct {
+	client     *updatecheck.Client
+	cachePath  string
+	now        func() time.Time
+	instanceID func() string
+	goos       string
+	exePath    func() string
+}
+
+// newChecker returns a checker wired to the real service and user cache
+// directory. It returns nil when there is no cache directory: a shared
+// fallback such as the temp directory could be poisoned by another user, so
+// the check is skipped instead.
+func newChecker(version string) *checker {
+	dir, err := os.UserCacheDir()
+	if err != nil || !filepath.IsAbs(dir) {
 		return nil
 	}
+	return &checker{
+		client:     rambleupdate.NewClient(version),
+		cachePath:  filepath.Join(dir, "ramble", "update-check.json"),
+		now:        time.Now,
+		instanceID: rambleupdate.CLIInstanceID,
+		goos:       runtime.GOOS,
+		exePath:    installedPath,
+	}
+}
 
-	// Check cache first
-	if cached := loadCache(); cached != nil {
-		if time.Since(cached.LastCheck) < CheckInterval {
-			return compareVersions(currentVersion, cached.LatestVersion, cached.ReleaseURL)
+// Report is what the user is told: a newer release, security advisories, or
+// both.
+type Report struct {
+	res  *updatecheck.Result
+	hint string
+}
+
+// Pending is an update check in progress. Start reads the cache straight away,
+// so a cached security advisory is reported on every run; only the network
+// request runs in the background.
+type Pending struct {
+	cached *Report
+	ch     chan fetchResult
+}
+
+// fetchResult tells a failed request (ok false: keep the cached answer) from
+// a successful one that found nothing to report (ok true, report nil), so a
+// withdrawn advisory is not printed again from the old cache.
+type fetchResult struct {
+	report *Report
+	ok     bool
+}
+
+// Start begins the update check for the given version. It returns nil when
+// the check is disabled or the version is not a release.
+func Start(version string) *Pending {
+	if !enabled(version) {
+		return nil
+	}
+	c := newChecker(version)
+	if c == nil {
+		return nil
+	}
+	return c.start(version)
+}
+
+func (c *checker) start(version string) *Pending {
+	if !enabled(version) {
+		return nil
+	}
+	cache := c.loadCache()
+	p := &Pending{}
+	if cache != nil {
+		p.cached = c.evaluate(version, cache.file)
+		if cache.checked == c.now().UTC().Format(dateFormat) {
+			return p
 		}
 	}
-
-	// Fetch latest release from GitHub
-	latest, err := fetchLatestRelease()
-	if err != nil {
-		return nil
-	}
-
-	// Save to cache
-	saveCache(&cacheData{
-		LastCheck:     time.Now(),
-		LatestVersion: latest.TagName,
-		ReleaseURL:    latest.HTMLURL,
-	})
-
-	return compareVersions(currentVersion, latest.TagName, latest.HTMLURL)
-}
-
-// CheckForUpdateAsync checks for updates in the background
-// Results are written to the returned channel
-func CheckForUpdateAsync(currentVersion string) <-chan *ReleaseInfo {
-	ch := make(chan *ReleaseInfo, 1)
+	p.ch = make(chan fetchResult, 1)
 	go func() {
-		ch <- CheckForUpdate(currentVersion)
-		close(ch)
+		ctx, cancel := context.WithTimeout(context.Background(), requestTimeout)
+		defer cancel()
+		p.ch <- c.fetch(ctx, version)
 	}()
-	return ch
+	return p
 }
 
-func fetchLatestRelease() (*githubRelease, error) {
-	url := fmt.Sprintf("https://api.github.com/repos/%s/releases/latest", GitHubRepo)
-
-	client := &http.Client{Timeout: 5 * time.Second}
-	resp, err := client.Get(url)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("GitHub API returned %d", resp.StatusCode)
-	}
-
-	var release githubRelease
-	if err := json.NewDecoder(resp.Body).Decode(&release); err != nil {
-		return nil, err
-	}
-
-	return &release, nil
-}
-
-func compareVersions(current, latest, releaseURL string) *ReleaseInfo {
-	// Normalize versions (remove 'v' prefix)
-	currentNorm := strings.TrimPrefix(current, "v")
-	latestNorm := strings.TrimPrefix(latest, "v")
-
-	if !isNewerVersion(latestNorm, currentNorm) {
+// Result returns the report to print, or nil. It never blocks: a request that
+// has not finished is left behind and the cached answer is used.
+func (p *Pending) Result() *Report {
+	if p == nil {
 		return nil
 	}
+	if p.ch != nil {
+		select {
+		case r := <-p.ch:
+			if r.ok {
+				return r.report
+			}
+		default:
+		}
+	}
+	return p.cached
+}
 
-	return &ReleaseInfo{
-		CurrentVersion: current,
-		LatestVersion:  latest,
-		DownloadURL:    getDownloadURL(latest),
-		ReleaseURL:     releaseURL,
+// fetch asks the service and caches the answer. On any failure ok is false
+// and the cache is left as it was, so the next run tries again.
+func (c *checker) fetch(ctx context.Context, version string) fetchResult {
+	body, err := rambleupdate.BuildCheckBody(version, c.goos, runtime.GOARCH, rambleupdate.RoleCLI, c.instanceID())
+	if err != nil {
+		return fetchResult{}
+	}
+	file, err := c.client.CheckProduct(ctx, rambleupdate.Product, body)
+	if err != nil {
+		return fetchResult{}
+	}
+	c.saveCache(file)
+	return fetchResult{report: c.evaluate(version, file), ok: true}
+}
+
+func (c *checker) evaluate(version string, file *productfile.File) *Report {
+	res, err := updatecheck.Evaluate(file, version, component)
+	if err != nil || (!res.UpdateAvailable && len(res.Notices) == 0) {
+		return nil
+	}
+	return &Report{res: res, hint: upgradeHint(c.exePath(), c.goos, getDownloadURL(res.Latest))}
+}
+
+// loadCache returns the cached product file, or nil when the cache is missing,
+// unreadable, in the old format or not a product file for Ramble.
+func (c *checker) loadCache() *loadedCache {
+	data, err := os.ReadFile(c.cachePath) // #nosec G304 -- the path is built from the user cache directory, not from input
+	if err != nil {
+		return nil
+	}
+	var cf cacheFile
+	if err := json.Unmarshal(data, &cf); err != nil || len(cf.File) == 0 {
+		return nil
+	}
+	if _, err := time.Parse(dateFormat, cf.Checked); err != nil {
+		return nil
+	}
+	file, err := productfile.ParseLenient(rambleupdate.Product, cf.File)
+	if err != nil {
+		return nil
+	}
+	return &loadedCache{checked: cf.Checked, file: file}
+}
+
+// saveCache stores the product file with today's UTC date. The client returns
+// the leniently parsed file rather than the raw reply, so that is what is
+// kept; entries it dropped as invalid are already gone. The write is atomic
+// because the process often exits while the goroutine is still writing.
+func (c *checker) saveCache(file *productfile.File) {
+	if file.Advisories == nil {
+		file.Advisories = []productfile.Advisory{}
+	}
+	raw, err := json.Marshal(file)
+	if err != nil {
+		return
+	}
+	data, err := json.Marshal(cacheFile{Checked: c.now().UTC().Format(dateFormat), File: raw})
+	if err != nil {
+		return
+	}
+	dir := filepath.Dir(c.cachePath)
+	if err := os.MkdirAll(dir, 0750); err != nil {
+		return
+	}
+	tmp, err := os.CreateTemp(dir, "update-check-*.tmp")
+	if err != nil {
+		return
+	}
+	// The cache is non-critical, so every failure below just abandons it.
+	_, werr := tmp.Write(data)
+	cerr := tmp.Close()
+	if werr != nil || cerr != nil || os.Chmod(tmp.Name(), 0600) != nil || os.Rename(tmp.Name(), c.cachePath) != nil {
+		_ = os.Remove(tmp.Name())
 	}
 }
 
-// isNewerVersion returns true if version a is newer than version b
-// Uses simple semver comparison (major.minor.patch)
-func isNewerVersion(a, b string) bool {
-	aParts := parseVersion(a)
-	bParts := parseVersion(b)
-
-	for i := range 3 {
-		if aParts[i] > bParts[i] {
-			return true
-		}
-		if aParts[i] < bParts[i] {
-			return false
-		}
+// Format returns the text to print on stderr, or "" when there is nothing to
+// say. The upgrade hint appears once, at the end.
+func (r *Report) Format() string {
+	if r == nil || r.res == nil {
+		return ""
 	}
-	return false
-}
-
-func parseVersion(v string) [3]int {
-	var major, minor, patch int
-	// Remove any pre-release suffix (e.g., -rc1, -beta)
-	if idx := strings.IndexAny(v, "-+"); idx != -1 {
-		v = v[:idx]
+	var sb strings.Builder
+	if r.res.UpdateAvailable {
+		fmt.Fprintf(&sb, "\nA new version is available: %s (current: %s)\n", r.res.Latest, r.res.Running)
+		fmt.Fprintf(&sb, "Release notes: %s\n", r.res.ReleaseNotesURL)
 	}
-	// Parse version string - ignore error since invalid versions default to 0
-	// Using separate variables avoids G602 false positive from array pointer args
-	_, _ = fmt.Sscanf(v, "%d.%d.%d", &major, &minor, &patch)
-	return [3]int{major, minor, patch}
+	for _, n := range r.res.Notices {
+		fmt.Fprintf(&sb, "\nSecurity advisory %s (%s) affects ramble %s\n", n.ID, n.Severity, r.res.Running)
+		if n.Fixed != nil {
+			fmt.Fprintf(&sb, "Fixed in: %s\n", *n.Fixed)
+		} else {
+			sb.WriteString("No fixed release yet\n")
+		}
+		fmt.Fprintf(&sb, "%s\n", n.URL)
+	}
+	if sb.Len() == 0 {
+		return ""
+	}
+	sb.WriteString("\nTo update:\n")
+	sb.WriteString(r.hint)
+	return sb.String()
 }
 
 func getDownloadURL(version string) string {
@@ -191,57 +299,6 @@ func getDownloadURL(version string) string {
 		"https://github.com/%s/releases/latest/download/ramble_%s_%s.%s",
 		GitHubRepo, os, arch, ext,
 	)
-}
-
-func getCachePath() string {
-	cacheDir, err := os.UserCacheDir()
-	if err != nil {
-		cacheDir = os.TempDir()
-	}
-	return filepath.Join(cacheDir, "ramble", "update-check.json")
-}
-
-func loadCache() *cacheData {
-	data, err := os.ReadFile(getCachePath())
-	if err != nil {
-		return nil
-	}
-
-	var cache cacheData
-	if err := json.Unmarshal(data, &cache); err != nil {
-		return nil
-	}
-
-	return &cache
-}
-
-func saveCache(cache *cacheData) {
-	path := getCachePath()
-
-	// Ensure directory exists
-	if err := os.MkdirAll(filepath.Dir(path), 0750); err != nil {
-		return
-	}
-
-	data, err := json.Marshal(cache)
-	if err != nil {
-		return
-	}
-
-	// Best effort cache save - ignore error as cache is non-critical
-	_ = os.WriteFile(path, data, 0600)
-}
-
-// FormatUpdateMessage returns a formatted message about the available update
-func (r *ReleaseInfo) FormatUpdateMessage() string {
-	var sb strings.Builder
-
-	sb.WriteString(fmt.Sprintf("\nA new version is available: %s (current: %s)\n", r.LatestVersion, r.CurrentVersion))
-	sb.WriteString(fmt.Sprintf("Release notes: %s\n", r.ReleaseURL))
-	sb.WriteString("\nTo update:\n")
-	sb.WriteString(upgradeHint(installedPath(), runtime.GOOS, r.DownloadURL))
-
-	return sb.String()
 }
 
 // installedPath returns the running binary's path with symlinks resolved, so

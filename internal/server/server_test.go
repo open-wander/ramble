@@ -346,3 +346,22 @@ func TestIsCookielessAPIRequest(t *testing.T) {
 		})
 	}
 }
+
+func TestCSPImgSrcExcludesProviderHosts(t *testing.T) {
+	app := fiber.New()
+	useSecurityMiddleware(app, false)
+	app.Get("/x", func(c *fiber.Ctx) error { return c.SendString("ok") })
+	resp, err := app.Test(httptest.NewRequest("GET", "/x", nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+
+	csp := resp.Header.Get("Content-Security-Policy")
+	if !strings.Contains(csp, "img-src 'self' data:;") {
+		t.Errorf("img-src is not self and data only: %s", csp)
+	}
+	if strings.Contains(csp, "github.com") || strings.Contains(csp, "githubusercontent") {
+		t.Errorf("CSP still lists GitHub hosts: %s", csp)
+	}
+}

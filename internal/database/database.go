@@ -80,6 +80,8 @@ func Connect() {
 		&models.Tag{},
 		&models.PackRequest{},
 		&models.SiteSetting{},
+		&models.Installation{},
+		&models.Avatar{},
 		&models.AuditLog{},
 		&models.APIToken{},
 	)

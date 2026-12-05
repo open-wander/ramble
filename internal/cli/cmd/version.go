@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"runtime"
 
-	"rmbl/internal/cli/update"
-
 	"github.com/spf13/cobra"
 )
 
@@ -25,11 +23,6 @@ var versionCmd = &cobra.Command{
 		fmt.Printf("  built:   %s\n", BuildDate)
 		fmt.Printf("  go:      %s\n", runtime.Version())
 		fmt.Printf("  os/arch: %s/%s\n", runtime.GOOS, runtime.GOARCH)
-
-		// Check for updates
-		if info := update.CheckForUpdate(Version); info != nil {
-			fmt.Print(info.FormatUpdateMessage())
-		}
 	},
 }
 

@@ -1320,3 +1320,42 @@ PATTERN: provider - tfplugindocs needs a real terraform binary (an OpenTofu shim
 - Unused repository secrets (SSH, Tailscale, Docker and the repository copies of release secrets) removed by the operator; docs/deployment.md now lists the `release` environment secrets.
 - PATTERN: [actions] - required reviewers prompt once per job, not per run; put the reviewer on one gate environment for the first job and the secrets on a reviewer-less environment for the rest.
 - PATTERN: [actions] - a tag ruleset that restricts creation blocks GITHUB_TOKEN pushes, and GITHUB_TOKEN cannot be added to a bypass list.
+
+## 2026-12-04 - 19.1: shared update check foundation
+
+- New package internal/rambleupdate (not internal/updatecheck, which would clash with the shared package name in files importing both). Exported API for the CLI and server: Product, RoleCLI, RoleServer, EnvNoUsageID, ValidVersion, BuildCheckBody, NewInstanceID, ValidInstanceID, UsageIDDisabled, CLIInstanceID, NewClient. config.Dir() exported; configPath builds on it.
+- github.com/open-wander/updates v0.2.0 added; go.mod gains one require line, no sqlite or jsonschema build dependency.
+- CLIInstanceID returns an ID only after it is saved, so a failing write cannot inflate counts with a new ID per run.
+- Advisor plan PROCEED; review PASS with six mutations each caught by a test.
+- PATTERN: [naming] - a local wrapper around a shared package gets a distinct name (rambleupdate), so files can import both without aliases.
+
+## 2026-12-04 - 19.2 and 19.3: CLI switch and server check (parallel worktrees)
+
+- Both ran in worktrees; both workers found their worktree at an older commit (a8c4368) and fast-forwarded to d169c86 themselves. Patches applied cleanly in order.
+- Reviews MINOR. Orchestrator fixes after review:
+  - CLI: a successful refresh that finds nothing no longer falls back to the cached report (fetchResult with ok), so a withdrawn advisory is not printed once more. New test goes through Result(), mutation-checked with -overlay.
+  - CLI: the stdout test only ran with the check disabled; replaced by a test that seeds a same-day cache and asserts the notice is on stderr and not stdout (mutant writing to stdout fails it). The vacuous TestNothingOnStdout in the update package removed; Pending.wait moved to the test file.
+  - Server: the "database failure is silent" test used an unreachable host, which fails in Begin before any SQL, so GORM never traces and the silent session was untested. Now uses the test database with search_path=no_such_schema and the project GORM logger; removing the silent session fails it.
+  - Server: log message keys changed from updatecheck.EventAvailable/EventSecurity constants to the literal strings; TestServerLogMessagesAreEventKeys (internal/services/logger) caught it, which the worker had not run.
+- `ramble version` used to fetch synchronously and print to stdout; the check is removed there.
+- PATTERN: [testing] - an unreachable DSN fails at connection or Begin, before GORM's Trace; to test query-error logging, make the query itself fail on a real database (for example a search_path with no tables).
+- PATTERN: [workflow] - run the whole suite after applying worker patches: repo-wide guard tests (log key literals) live in packages a worker does not touch.
+
+## 2026-12-04 - 19.4, 19.6, 19.7
+
+- 19.4: docs/cli/overview.md and SELF-HOSTING.md describe the check and link https://openwander.org/privacy (link added after the operator chose openwander.org, TydeWhatMay as controller).
+- 19.6: daily maintenance job deletes audit log rows older than 12 months.
+- 19.7: admin deletion erases personal fields and API tokens, keeps the username reserved; the daily job erases users deleted earlier. Review found the '@' marker missed users with empty or non-address emails (emails are not validated) and the deterministic placeholder could collide; both fixed.
+- PATTERN: [scheduling] - updatecheck.Run is a reusable daily-job scheduler (jittered first delay, 24h +/- 1h, recovers panics) with an injectable After.
+- PATTERN: [database] - Erase with Unscoped().Model(&User{}).Updates(map[string]any{...}) so zero values are written and soft-deleted rows are reached.
+- PATTERN: [database] - Never use '@' in an email as a marker; emails are not validated. Use an exact placeholder prefix.
+- PATTERN: [testing] - cleanupTestData matches emails by '@test.com'; erased rows need their own cleanup or -count=2 fails.
+- PATTERN: [testing] - Force a transaction failure with a Postgres trigger to test rollback paths.
+
+## 2026-12-05 - 19.8
+
+- Avatars served from Ramble at /avatars/:id; the privacy notice no longer lists the GitHub avatar transfer. Review added a negative cache against fetch amplification, an erase-safe store (INSERT ... SELECT ... FOR SHARE on the live user), and an https check on redirects (NewProtectedClient checks hosts on redirect, not the scheme).
+- PATTERN: [routing] - A new top-level route segment must be added to internal/names/reserved.go (TestRegisterRoutes_TopLevelSegmentsAreReserved).
+- PATTERN: [handlers] - Read route ids with paramID, not c.ParamsInt (TestParamsIDOnlyInParamID).
+- PATTERN: [security] - security.NewProtectedClient's CheckRedirect enforces hosts but not https; wrap it when the scheme matters.
+- PATTERN: [database] - A background write that must not resurrect erased data: INSERT ... SELECT FROM users WHERE id = ? AND deleted_at IS NULL ... FOR SHARE.

@@ -35,7 +35,7 @@ func runCLI(t *testing.T, stdin string, args ...string) (string, string, error) 
 		rootCmd.SetErr(nil)
 		rootCmd.SetArgs(nil)
 		authRegistry = ""
-		updateCheck = nil
+		pendingUpdate = nil
 		resetFlags(rootCmd)
 	})
 	err := rootCmd.Execute()

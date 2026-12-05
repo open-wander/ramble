@@ -67,7 +67,7 @@
                                 {{if .User.Username}}
                                 <div class="flex-shrink-0">
                                     {{if .User.AvatarURL}}
-                                        <img class="h-8 w-8 rounded-full" src="{{.User.AvatarURL}}" alt="{{.User.Username}} avatar">
+                                        <img class="h-8 w-8 rounded-full" src="/avatars/{{.User.ID}}" alt="{{.User.Username}} avatar">
                                     {{else}}
                                         <div class="h-8 w-8 rounded-full bg-indigo-100 dark:bg-indigo-900 flex items-center justify-center">
                                             <span class="text-xs font-bold text-indigo-600">{{slice .User.Username 0 1 | upper}}</span>

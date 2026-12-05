@@ -1,15 +1,19 @@
 package handlers
 
 import (
+	"fmt"
 	"net/http/httptest"
 	"rmbl/internal/database"
 	"rmbl/internal/models"
+	"rmbl/internal/services/apitoken"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"golang.org/x/crypto/bcrypt"
 )
 
 // createAdminUser creates an admin user for testing
@@ -824,4 +828,102 @@ func TestGetAdminErrors_NonAdmin(t *testing.T) {
 	assert.NoError(t, err)
 	// Non-admin should be redirected
 	assert.Equal(t, 302, resp.StatusCode)
+}
+
+func TestDeleteUser_ErasesPersonalData(t *testing.T) {
+	defer cleanupTestData(t)
+	apitoken.Init(database.DB)
+
+	admin := createAdminUser(t, "eraseadmin")
+	target := createTestUser(t, "erasable")
+	hash, err := bcrypt.GenerateFromPassword([]byte("OldPass123!"), bcrypt.MinCost)
+	require.NoError(t, err)
+	require.NoError(t, database.DB.Model(&target).Updates(map[string]any{
+		"password_hash": string(hash), "provider": "github", "provider_id": "gh-42",
+	}).Error)
+	plain, _, err := apitoken.Svc.Create(target.ID, "t", models.ScopeRead, nil, 30)
+	require.NoError(t, err)
+
+	app := setupTestApp()
+	app.Use(func(c *fiber.Ctx) error {
+		c.Locals("UserID", admin.ID)
+		c.Locals("User", admin)
+		return c.Next()
+	})
+	app.Delete("/admin/users/:id", RequireAdmin, DeleteUser)
+	app.Post("/login", PostLogin)
+	app.Post("/signup", PostSignup)
+	app.Get("/v1/_t", RequireAPIToken(models.ScopeRead), func(c *fiber.Ctx) error { return c.SendString("ok") })
+
+	form := func(path, body string) int {
+		req := httptest.NewRequest("POST", path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		resp, err := app.Test(req)
+		require.NoError(t, err)
+		return resp.StatusCode
+	}
+	bearer := func() int {
+		req := httptest.NewRequest("GET", "/v1/_t", nil)
+		req.Header.Set("Authorization", "Bearer "+plain)
+		resp, err := app.Test(req)
+		require.NoError(t, err)
+		return resp.StatusCode
+	}
+
+	require.Equal(t, 200, bearer(), "token works before delete")
+
+	resp, err := app.Test(httptest.NewRequest("DELETE", "/admin/users/"+toString(target.ID), nil))
+	require.NoError(t, err)
+	require.Equal(t, 200, resp.StatusCode)
+
+	assert.Equal(t, 401, form("/login", "email=erasable@test.com&password=OldPass123!"))
+	assert.Equal(t, 401, bearer())
+	assert.Equal(t, 400, form("/signup", "username=erasable&name=X&email=new@test.com&password=SecurePass123!"))
+
+	var got models.User
+	require.NoError(t, database.DB.Unscoped().First(&got, target.ID).Error)
+	assert.Equal(t, "erasable", got.Username)
+	assert.NotContains(t, got.Email, "@")
+	assert.Empty(t, got.PasswordHash)
+	assert.Empty(t, got.ProviderID)
+
+	var audit models.AuditLog
+	require.NoError(t, database.DB.Where("action = ? AND target_id = ?", "admin.delete_user", target.ID).First(&audit).Error)
+	assert.NotContains(t, fmt.Sprintf("%+v", audit), "@")
+}
+
+// A failed erasure must roll back the soft delete too, so a user is never left
+// deleted with personal data still in place.
+func TestDeleteUser_EraseFailureRollsBack(t *testing.T) {
+	defer cleanupTestData(t)
+
+	admin := createAdminUser(t, "rollbackadmin")
+	target := createTestUser(t, "rollbacktarget")
+	require.NoError(t, database.DB.Exec(`CREATE OR REPLACE FUNCTION test_fail_erase() RETURNS trigger AS $$
+BEGIN RAISE EXCEPTION 'erase refused'; END $$ LANGUAGE plpgsql`).Error)
+	require.NoError(t, database.DB.Exec(`CREATE TRIGGER test_fail_erase BEFORE UPDATE ON users
+FOR EACH ROW WHEN (OLD.username = 'rollbacktarget' AND NEW.email <> OLD.email) EXECUTE FUNCTION test_fail_erase()`).Error)
+	t.Cleanup(func() {
+		database.DB.Exec(`DROP TRIGGER IF EXISTS test_fail_erase ON users`)
+		database.DB.Exec(`DROP FUNCTION IF EXISTS test_fail_erase()`)
+	})
+
+	app := setupTestApp()
+	app.Use(func(c *fiber.Ctx) error {
+		c.Locals("UserID", admin.ID)
+		c.Locals("User", admin)
+		return c.Next()
+	})
+	app.Delete("/admin/users/:id", RequireAdmin, DeleteUser)
+
+	resp, err := app.Test(httptest.NewRequest("DELETE", "/admin/users/"+toString(target.ID), nil))
+	require.NoError(t, err)
+	assert.Equal(t, 500, resp.StatusCode)
+
+	var got models.User
+	require.NoError(t, database.DB.First(&got, target.ID).Error, "user must not stay soft-deleted")
+	assert.Equal(t, "rollbacktarget@test.com", got.Email)
+	var audits int64
+	database.DB.Model(&models.AuditLog{}).Where("action = ? AND target_id = ?", "admin.delete_user", target.ID).Count(&audits)
+	assert.Zero(t, audits)
 }
