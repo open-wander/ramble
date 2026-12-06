@@ -64,3 +64,10 @@ func (m *maintenance) run(ctx context.Context) error {
 func startMaintenance(ctx context.Context, m *maintenance, after func(time.Duration) <-chan time.Time) {
 	go updatecheck.Run(ctx, m.run, updatecheck.Options{After: after})
 }
+
+// startBackgroundJobs starts the update check and the maintenance job. Only
+// the update check honours its switches; maintenance always starts.
+func startBackgroundJobs(ctx context.Context, u *updateChecker, m *maintenance, opts updatecheck.Options) {
+	startUpdateCheck(ctx, u, opts)
+	startMaintenance(ctx, m, opts.After)
+}
