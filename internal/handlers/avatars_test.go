@@ -320,6 +320,25 @@ func TestGetAvatar_NotStoredWhenUserErasedDuringFetch(t *testing.T) {
 	assert.False(t, ok, "an avatar fetched for an erased user must not be stored")
 }
 
+func TestGetAvatar_NotStoredWhenUserDeletedDuringFetch(t *testing.T) {
+	up := newAvatarUpstream(t, pngBytes)
+	u := avatarUser(t, "av_deleted_midfetch", "")
+	avatarURL := up.srv.URL + "/a.png"
+	require.NoError(t, database.DB.Model(&u).Update("avatar_url", avatarURL).Error)
+	up.srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		up.hits.Add(1)
+		// Soft-deleted while the fetch is in flight, avatar URL unchanged:
+		// only the live-user condition can refuse the write.
+		_ = database.DB.Delete(&models.User{}, u.ID).Error
+		_, _ = w.Write(pngBytes)
+	})
+
+	_ = getAvatar(t, u.ID)
+	assert.EqualValues(t, 1, up.hits.Load())
+	_, ok := storedAvatar(t, u.ID)
+	assert.False(t, ok, "an avatar fetched for a deleted user must not be stored")
+}
+
 func TestAvatarHTTPClientRedirectPolicy(t *testing.T) {
 	client, err := avatarHTTPClient()
 	require.NoError(t, err)

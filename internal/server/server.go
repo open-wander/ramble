@@ -122,8 +122,7 @@ func Run(cfg Config) error {
 		port = "3000"
 	}
 	addr := ":" + port
-	startUpdateCheck(context.Background(), newUpdateChecker(database.DB, cfg.Version, logger.Log), updatecheck.Options{})
-	startMaintenance(context.Background(), newMaintenance(database.DB, logger.Log), nil)
+	startBackgroundJobs(context.Background(), newUpdateChecker(database.DB, cfg.Version, logger.Log), newMaintenance(database.DB, logger.Log), updatecheck.Options{})
 	logStarted(logger.Log, addr, cfg.Version)
 	return app.Listen(addr)
 }

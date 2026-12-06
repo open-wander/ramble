@@ -8,11 +8,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/open-wander/updates/updatecheck"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"rmbl/internal/database"
 	"rmbl/internal/models"
+	"rmbl/internal/rambleupdate"
 	"rmbl/internal/testutil/logtest"
 )
 
@@ -85,6 +87,66 @@ func TestStartMaintenanceRunsAndStops(t *testing.T) {
 	case <-called:
 	case <-time.After(5 * time.Second):
 		t.Fatal("maintenance did not run")
+	}
+}
+
+func TestStartBackgroundJobs(t *testing.T) {
+	tests := []struct {
+		name      string
+		ci        string
+		noCheck   string
+		wantCheck bool
+	}{
+		{"enabled", "", "", true},
+		{"CI", "1", "", false},
+		{"update check off", "", "1", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			hermetic(t)
+			t.Setenv(rambleupdate.EnvNoUsageID, "1")
+			t.Setenv("CI", tt.ci)
+			t.Setenv("RAMBLE_NO_UPDATE_CHECK", tt.noCheck)
+
+			var buf bytes.Buffer
+			f := newFakeService(productFile("0.5.0"))
+			u := newUpdateChecker(nil, "0.5.0", debugLogger(&buf))
+			f.attach(t, u)
+			purged := make(chan struct{}, 4)
+			m := newTestMaintenance(func(context.Context, time.Time) (int64, error) {
+				purged <- struct{}{}
+				return 0, nil
+			}, &buf)
+
+			// Both jobs wait on the same tick channel, and a job that has run
+			// waits on it again, so ticks are sent until the test ends.
+			ctx := t.Context()
+			tick := make(chan time.Time)
+			startBackgroundJobs(ctx, u, m, updatecheck.Options{
+				Rand:  func(int64) int64 { return 0 },
+				After: func(time.Duration) <-chan time.Time { return tick },
+			})
+			go func() {
+				for {
+					select {
+					case tick <- time.Now():
+					case <-ctx.Done():
+						return
+					}
+				}
+			}()
+
+			select {
+			case <-purged:
+			case <-time.After(5 * time.Second):
+				t.Fatal("maintenance did not run")
+			}
+			if tt.wantCheck {
+				assert.Eventually(t, func() bool { return f.hits.Load() > 0 }, 5*time.Second, 5*time.Millisecond)
+			} else {
+				assert.Zero(t, f.hits.Load())
+			}
+		})
 	}
 }
 
