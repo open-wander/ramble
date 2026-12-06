@@ -1359,3 +1359,7 @@ PATTERN: provider - tfplugindocs needs a real terraform binary (an OpenTofu shim
 - PATTERN: [handlers] - Read route ids with paramID, not c.ParamsInt (TestParamsIDOnlyInParamID).
 - PATTERN: [security] - security.NewProtectedClient's CheckRedirect enforces hosts but not https; wrap it when the scheme matters.
 - PATTERN: [database] - A background write that must not resurrect erased data: INSERT ... SELECT FROM users WHERE id = ? AND deleted_at IS NULL ... FOR SHARE.
+
+## 2026-12-06 - 19.5 release gate
+
+- Ramble v0.7.0 released (minor) and deployed after the privacy notice went live; signed CLI, Linux and Windows archives and the Homebrew cask published with make release-cli. Phase 19 collapsed into TASKS-archive.md; PRD moved to prds/done.
