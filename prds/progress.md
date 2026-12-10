@@ -404,7 +404,7 @@ SECURITY (advisor on 9.1, confirmed by the orchestrator with a DryRun probe): GO
 First(&x, idString) treats a non-numeric string as a raw WHERE condition
 (statement.go BuildCondition). ~30 handlers pass c.Params("id") strings. Public:
 GET /requests/:id, GET /resource/:id/fetch-readme; the rest need a login (open registration)
-or admin. Loki (~14 days, ramble + traefik JSON and CLF) shows no probes. Since ~January.
+or admin. The production logs (ramble and edge) show no probes. Since ~January.
 User chose to fix it as 9.0 inside Phase 9's PR.
 
 PATTERN: gorm - never pass a request string as the primary-key argument of First/Find/
