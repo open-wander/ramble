@@ -63,7 +63,7 @@ SWAG_VERSION ?= v1.16.6
 TAILWIND_VERSION ?= v4.1.18
 # Used by openapi and apiclient; not in the Dockerfile, so not in check-pins.
 OAPI_CODEGEN_VERSION ?= v2.9.0
-OAPI_RUNTIME_VERSION ?= v1.9.1
+OAPI_RUNTIME_VERSION ?= v1.10.0
 
 actionlint:
 	go run github.com/rhysd/actionlint/cmd/actionlint@$(ACTIONLINT_VERSION)
