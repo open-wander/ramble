@@ -62,6 +62,7 @@ Local server configuration: `config.example.yml` and `SELF-HOSTING.md`.
 - Logs contain IP addresses and usernames. Do not copy log output into commits, issues or pull requests beyond the lines needed.
 - A change to a `/v1` handler or model needs `make openapi apiclient`, with the regenerated files committed.
 - Tool versions in the `Makefile` and the `Dockerfile` must match (`make check-pins`).
+- `github.com/valyala/fasthttp` is held at v1.81.0: 1.82 breaks Fiber v2's `Static`, so every `/public` file answers 404 (`TestStaticFilesServed`). Dependabot ignores 1.82 and later; lift both once a Fiber v2 release handles it.
 - Never commit secrets. `config.yml` is local configuration.
 
 ## Commits and pull requests
