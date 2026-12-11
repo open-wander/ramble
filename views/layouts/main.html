@@ -41,8 +41,11 @@
     <!-- Tailwind CSS -->
     <link href="/public/css/style.css" rel="stylesheet">
     
-    <!-- HTMX -->
-    <script src="/public/assets/htmx@1.9.10.min.js"></script>
+    <!-- HTMX. methodsThatUseUrlParams keeps htmx 1's behaviour for DELETE:
+         parameters (for a button inside a form, the whole form) go in the body,
+         not the URL, so form fields never reach URLs or access logs. -->
+    <meta name="htmx-config" content='{"methodsThatUseUrlParams":["get"]}'>
+    <script src="/public/assets/htmx@2.0.11.min.js"></script>
     
     <!-- CSRF Config for HTMX -->
     <meta name="csrf-token" content="{{.CSRFToken}}">
