@@ -23,7 +23,6 @@
             hx-post="/admin/requests/{{.Request.ID}}/status"
             hx-target="#request-row-{{.Request.ID}}"
             hx-swap="outerHTML"
-            hx-vals='{"status": event.target.value}'
             name="status"
             class="text-sm rounded-md border-gray-300 dark:border-gray-700 dark:bg-gray-900 dark:text-white focus:border-indigo-500 focus:ring-indigo-500 py-1 px-2">
             <option value="open" {{if eq .Request.Status "open"}}selected{{end}}>Open</option>
