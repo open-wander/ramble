@@ -25,6 +25,7 @@ jobs:
         go install github.com/securego/gosec/v2/cmd/gosec@master
         go install honnef.co/go/tools/cmd/staticcheck@master
         go install golang.org/x/vuln/cmd/govulncheck@latest
+        go install github.com/google/osv-scanner/v2/cmd/osv-scanner@latest
 
     - name: Run staticcheck at master
       run: |
@@ -44,10 +45,20 @@ jobs:
         sarif_file: gosec-results.sarif
       continue-on-error: true
 
+    # -show verbose also lists vulnerabilities in modules whose affected code
+    # is not called, which the CI run passes silently.
     - name: Run govulncheck
       run: |
         echo "=== Running govulncheck ==="
-        govulncheck ./...
+        govulncheck -test -show verbose ./...
+
+    - name: Run osv-scanner on the source
+      run: osv-scanner scan source -r .
+
+    # New Alpine and Go advisories appear after a release; this catches them
+    # in the image users are running.
+    - name: Scan the latest release image
+      run: OSV_SCANNER=osv-scanner ./scripts/scan-image.sh ghcr.io/open-wander/ramble:latest
 
     - name: Run all security tests
       run: |

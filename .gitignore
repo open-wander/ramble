@@ -49,3 +49,4 @@ temp/
 
 # Planning docs (local only)
 .planning/
+node_modules/

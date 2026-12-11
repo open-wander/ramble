@@ -54,6 +54,8 @@ openapi-check: openapi apiclient
 GOSEC_VERSION ?= v2.29.1-0.20261009120814-7b1b5cebe007
 STATICCHECK_VERSION ?= v0.7.0-0.dev.0.20261009230814-452d5bb86b45
 ACTIONLINT_VERSION ?= v1.7.12
+GOVULNCHECK_VERSION ?= v1.11.0
+OSV_SCANNER_VERSION ?= v2.7.1
 
 # Build tools. The Dockerfile declares the same versions as ARG defaults;
 # check-pins fails if the two drift apart.
@@ -83,13 +85,28 @@ staticcheck:
 gosec:
 	go run github.com/securego/gosec/v2/cmd/gosec@$(GOSEC_VERSION) ./...
 
+# Go vulnerabilities in code that is called, test code included.
+govulncheck:
+	go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) -test ./...
+	go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) -test -tags=security ./...
+
+# Every module in go.mod and every package in package-lock.json, called or not.
+osv-scan:
+	go run github.com/google/osv-scanner/v2/cmd/osv-scanner@$(OSV_SCANNER_VERSION) scan source -r .
+
+# Container image: fails on findings scored 7.0 or more. SCAN_IMAGE defaults to the latest release.
+SCAN_IMAGE ?= ghcr.io/open-wander/ramble:latest
+osv-image:
+	GOBIN=$(CURDIR)/bin go install github.com/google/osv-scanner/v2/cmd/osv-scanner@$(OSV_SCANNER_VERSION)
+	OSV_SCANNER=$(CURDIR)/bin/osv-scanner ./scripts/scan-image.sh $(SCAN_IMAGE)
+
 # Bootstrap development environment
 bootstrap: tailwind-install
 	go install github.com/air-verse/air@latest
 	go install github.com/swaggo/swag/cmd/swag@$(SWAG_VERSION)
 	go install github.com/securego/gosec/v2/cmd/gosec@$(GOSEC_VERSION)
 	go install honnef.co/go/tools/cmd/staticcheck@$(STATICCHECK_VERSION)
-	go install golang.org/x/vuln/cmd/govulncheck@latest
+	go install golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION)
 	go mod tidy
 	git config core.hooksPath .githooks
 
@@ -107,9 +124,7 @@ MACOS_SIGN_IDENTITY ?= Developer ID Application: Lance Norman Haig (VC27MNBWFP)
 MACOS_NOTARY_PROFILE ?= VC27MNBWFP-notary
 
 # Run security checks
-security:
-	@echo "Running govulncheck..."
-	govulncheck ./...
+security: govulncheck osv-scan
 	@echo "\nRunning gosec..."
 	go run github.com/securego/gosec/v2/cmd/gosec@$(GOSEC_VERSION) -exclude-dir=legacy ./...
 
@@ -188,4 +203,4 @@ release:
 		*) echo "Invalid choice" ;; \
 	esac
 
-.PHONY: build run dev migrate test swagger openapi apiclient openapi-check bootstrap update security staticcheck gosec actionlint check-pins docker-build docker-push nomad-vars tailwind-install css-build css-watch deploy release release-patch release-minor release-major release-cli
+.PHONY: govulncheck osv-scan osv-image build run dev migrate test swagger openapi apiclient openapi-check bootstrap update security staticcheck gosec actionlint check-pins docker-build docker-push nomad-vars tailwind-install css-build css-watch deploy release release-patch release-minor release-major release-cli

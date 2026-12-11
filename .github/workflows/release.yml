@@ -154,8 +154,32 @@ jobs:
   # datacenter are `release` environment secrets. The job spec in git IS the
   # deployment: the workflow adds only the image, by digest, as a variable.
   # Nothing is edited on any server.
+  # Fails the release before deploy when the pushed image has a finding
+  # scored 7.0 or more (scripts/scan-image.sh). The image is already in GHCR
+  # by then; a failure here means fixing and releasing again.
+  scan-image:
+    needs: build-and-push
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.x'
+          check-latest: true
+
+      - name: Log in to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Scan the image
+        run: make osv-image SCAN_IMAGE=ghcr.io/open-wander/ramble@${{ needs.build-and-push.outputs.digest }}
+
   deploy:
-    needs: [bump-version, build-and-push]
+    needs: [bump-version, build-and-push, scan-image]
     environment: release
     runs-on: [self-hosted, linux, x64]
     steps:

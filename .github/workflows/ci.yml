@@ -74,8 +74,20 @@ jobs:
     - name: Run gosec
       run: make gosec
 
-    - name: Install govulncheck
-      run: go install golang.org/x/vuln/cmd/govulncheck@latest
-
+    # Pinned in the Makefile (GOVULNCHECK_VERSION): Go vulnerabilities in
+    # called code, tests and the security suites included.
     - name: Run govulncheck
-      run: govulncheck ./...
+      run: make govulncheck
+
+    # Pinned in the Makefile (OSV_SCANNER_VERSION): every module in go.mod and
+    # every package in package-lock.json, called or not. A warning here, not a
+    # failure: a new advisory in code Ramble never calls must not block every
+    # pull request. The weekly scan fails on the same findings.
+    - name: Run osv-scanner
+      id: osv
+      continue-on-error: true
+      run: make osv-scan
+
+    - name: Report osv-scanner findings
+      if: steps.osv.outcome == 'failure'
+      run: echo "::warning title=osv-scanner::Known vulnerabilities in go.mod or package-lock.json; see the osv-scanner step."

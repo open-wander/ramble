@@ -45,7 +45,7 @@ Stack: Go (module `rmbl`), Fiber v2, GORM on PostgreSQL, server-rendered `html/t
 | Test | `go test -tags=security ./...` |
 | Vet | `go vet ./...` and `go vet -tags=security ./...` |
 | Static analysis | `make staticcheck` |
-| Security scan | `make gosec` and `govulncheck ./...` |
+| Security scan | `make gosec`, `make govulncheck`, `make osv-scan`; `make osv-image SCAN_IMAGE=<image>` for a container image |
 | Workflow lint | `make actionlint` |
 | Tool pins | `make check-pins` |
 | API spec and client | `make openapi apiclient`; `make openapi-check` fails when either is out of date |
@@ -56,7 +56,7 @@ Local server configuration: `config.example.yml` and `SELF-HOSTING.md`.
 
 ## Rules
 
-- Static assets are local files in `public/assets`. Do not add CDN links.
+- Static assets are local files in `public/assets`, named `<name>@<version>.min.js` (or `.css`). Do not add CDN links. Each one is listed in `package.json` and `package-lock.json` so Dependabot and osv-scanner see it; nothing is installed from them. Upgrading a file means replacing it, updating the template, `package.json` and the lockfile (`npm install --package-lock-only --ignore-scripts`); `TestVendoredAssetsMatchPackageJSON` checks they agree.
 - Outbound HTTP requests to user-supplied URLs go through `security.NewProtectedClient`.
 - `ramble server` logs JSON through `log/slog` (`internal/services/logger`). Log messages are dotted event names such as `http.request` or `db.slow_query`, with details in fields.
 - Logs contain IP addresses and usernames. Do not copy log output into commits, issues or pull requests beyond the lines needed.
@@ -75,7 +75,7 @@ Local server configuration: `config.example.yml` and `SELF-HOSTING.md`.
 
 ## Releases
 
-1. `gh workflow run release.yml -f bump_type=patch` (or `minor`, `major`). The workflow needs one approval. It tags the release, builds and pushes `ghcr.io/open-wander/ramble:<version>`, and deploys `deploy/nomad/ramble.nomad.hcl`. Details: `docs/deployment.md`.
+1. `gh workflow run release.yml -f bump_type=patch` (or `minor`, `major`). The workflow needs one approval. It tags the release, builds and pushes `ghcr.io/open-wander/ramble:<version>`, scans the image (a finding scored 7.0 or more stops the release before deploy), and deploys `deploy/nomad/ramble.nomad.hcl`. Details: `docs/deployment.md`.
 2. On the Mac that holds the Developer ID identity, check out the new tag and run `make release-cli`. It runs GoReleaser through `scripts/release-cli-local.sh`: signed and notarised macOS binaries, Linux and Windows archives, and the Homebrew cask `ramble` in `open-wander/homebrew-tap`. Return to `main` afterwards.
 
 ## Update check

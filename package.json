@@ -1,0 +1,13 @@
+{
+  "name": "ramble-browser-assets",
+  "private": true,
+  "description": "Browser libraries vendored in public/assets. Not installed: this file exists so dependency scanners and Dependabot see them. TestVendoredAssetsMatchPackageJSON keeps it in step with the files.",
+  "license": "MPL-2.0",
+  "dependencies": {
+    "dompurify": "3.5.1",
+    "highlight.js": "11.9.0",
+    "htmx.org": "1.9.10",
+    "hyperscript.org": "0.9.12",
+    "marked": "15.0.7"
+  }
+}

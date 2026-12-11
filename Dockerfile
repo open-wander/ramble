@@ -48,7 +48,9 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH go build \
 # Stage 2: Final Image
 FROM alpine:3.24
 
-RUN apk --no-cache add ca-certificates \
+# upgrade: the base tag lags Alpine security fixes; take them at build time.
+RUN apk --no-cache upgrade \
+ && apk --no-cache add ca-certificates \
  && addgroup -S -g 10001 ramble \
  && adduser -S -D -H -u 10001 -G ramble -s /sbin/nologin ramble
 
