@@ -60,6 +60,12 @@ Review deployments). The build, deploy and provider notification then run
 without further prompts, using the secrets in the `release` environment. See
 `.github/rulesets/README.md` for both environments.
 
+Before deploy, the `scan-image` job scans the pushed image with osv-scanner
+(`scripts/scan-image.sh`) and stops the release when any finding has a CVSS
+score of 7.0 or more. The image is already in GHCR at that point; fix the
+finding (usually a newer base image or Go version) and release again. Run the
+same scan locally with `make osv-image SCAN_IMAGE=<image>`.
+
 ### Option 1: GitHub Actions UI
 
 1. Go to Actions > "Release and Deploy"

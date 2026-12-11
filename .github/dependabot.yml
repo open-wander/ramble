@@ -1,0 +1,31 @@
+# Weekly update PRs, plus security alerts for everything listed here.
+# npm covers the browser libraries vendored in public/assets (package.json is
+# not installed); a bump fails TestVendoredAssetsMatchPackageJSON until the
+# file in public/assets is replaced.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      go-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
