@@ -8,6 +8,11 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # fasthttp 1.82 breaks Fiber v2's Static (every /public file answers
+      # 404; TestStaticFilesServed). Remove once a Fiber v2 release handles it.
+      - dependency-name: github.com/valyala/fasthttp
+        versions: [">=1.82.0"]
     groups:
       go-minor-patch:
         update-types: [minor, patch]
