@@ -365,3 +365,23 @@ func TestCSPImgSrcExcludesProviderHosts(t *testing.T) {
 		t.Errorf("CSP still lists GitHub hosts: %s", csp)
 	}
 }
+
+// Every asset is served from public/assets, so the CSP names no other host.
+func TestCSPAllowsNoExternalHosts(t *testing.T) {
+	app := fiber.New()
+	useSecurityMiddleware(app, false)
+	app.Get("/x", func(c *fiber.Ctx) error { return c.SendString("ok") })
+	resp, err := app.Test(httptest.NewRequest("GET", "/x", nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+
+	csp := resp.Header.Get("Content-Security-Policy")
+	if csp == "" {
+		t.Fatal("no Content-Security-Policy header")
+	}
+	if strings.Contains(csp, "https:") || strings.Contains(csp, "http:") {
+		t.Errorf("CSP allows an external origin: %s", csp)
+	}
+}
