@@ -46,7 +46,7 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH go build \
     -o ramble ./cmd/ramble
 
 # Stage 2: Final Image
-FROM alpine:3.24
+FROM alpine:3.25
 
 # upgrade: the base tag lags Alpine security fixes; take them at build time.
 RUN apk --no-cache upgrade \
