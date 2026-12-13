@@ -1,4 +1,4 @@
-# Ramble - Nomad Job & Pack Registry
+# Ramble - Job & Pack Registry for Wander and Nomad
 
 [![CI](https://github.com/open-wander/ramble/actions/workflows/ci.yml/badge.svg)](https://github.com/open-wander/ramble/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/open-wander/ramble)](https://github.com/open-wander/ramble/releases/latest)
@@ -6,38 +6,32 @@
 [![License](https://img.shields.io/github/license/open-wander/ramble)](LICENSE)
 [![Docker](https://img.shields.io/badge/docker-ghcr.io-blue)](https://github.com/open-wander/ramble/pkgs/container/ramble)
 
-A modernized registry for HashiCorp Nomad job files and Nomad Packs, with a built-in CLI for discovering, rendering, and running packs.
+A registry for [Wander](https://openwander.org/wander/) and HashiCorp Nomad job files and packs, with a CLI for discovering, rendering, running and publishing them. The public registry is https://ramble.openwander.org.
 
-## Deployment (ramble.openwander.org)
-
-The public registry runs on a Nomad cluster. A release is
-`gh workflow run release.yml -f bump_type=patch`: the workflow tags, builds
-the multi-arch image, pushes `ghcr.io/open-wander/ramble:<version>` and runs
-`deploy/nomad/ramble.nomad.hcl` with the image as a variable. Nothing is
-edited on any server. Details: `docs/deployment.md` and `deploy/nomad/README.md`.
-Self-hosting your own registry: `SELF-HOSTING.md`.
+Wander is an open-source workload orchestrator and a drop-in replacement for HashiCorp Nomad 1.6.5. It runs the same job files and packs. The CLI submits jobs with `wander` when it is installed, otherwise with `nomad`.
 
 ## Features
 
 ### Registry Server
 - **Modern UI:** Responsive design using Tailwind CSS
 - **Interactive Search:** Live search-as-you-type powered by HTMX
-- **Fast Navigation:** SPA-like experience with server-side rendering
-- **Job/Pack Registry:** Easily discover and share Nomad specifications
-- **Authentication:** User accounts and OAuth support (GitHub, GitLab)
+- **Job/Pack Registry:** Discover and share job files and packs for Wander and Nomad
+- **Authentication:** User accounts and OAuth sign-in (GitHub, GitLab)
+- **API:** `/v1` JSON API with scoped API tokens
 - **Organizations:** Team collaboration features
 - **Webhooks:** Automatic version updates on git tag push
 
 ### CLI Tool
 - **Pack Discovery:** Search and browse packs from registries
 - **Template Rendering:** Render pack templates with variables
-- **Direct Submission:** Run packs and jobs on Nomad clusters
+- **Direct Submission:** Run packs and jobs on Wander or Nomad clusters
+- **Publishing:** Publish and delete pack and job versions with an API token
 - **Multi-Registry:** Manage multiple registries
 - **Caching:** Local pack caching for offline use
 
 ## Tech Stack
 
-- **Backend:** Go 1.23+, Fiber v2
+- **Backend:** Go 1.27+, Fiber v2
 - **Database:** PostgreSQL (GORM)
 - **Frontend:** HTMX, Hyperscript, Tailwind CSS
 - **CLI:** Cobra
@@ -75,12 +69,9 @@ sudo mv ramble /usr/local/bin/
 
 ### Security Notes
 
-**macOS**: If you see "cannot be opened because it is from an unidentified developer", run:
-```bash
-xattr -d com.apple.quarantine /usr/local/bin/ramble
-```
+**macOS**: The binaries are signed and notarised by Apple.
 
-**Windows**: If SmartScreen shows "Windows protected your PC", click "More info" then "Run anyway".
+**Windows**: The binary is not code-signed. If SmartScreen shows "Windows protected your PC", click "More info" then "Run anyway".
 
 ### Using Docker
 
@@ -97,8 +88,11 @@ ramble pack list
 # Get pack information
 ramble pack info myuser/mysql
 
-# Run a pack (renders and submits to Nomad)
+# Run a pack (renders and submits with wander, or nomad if wander is not installed)
 ramble pack run myuser/mysql --var db_name=mydb
+
+# Submit to a specific cluster
+ramble pack run myuser/mysql --addr http://localhost:4646
 
 # Dry run (render only)
 ramble pack run myuser/mysql --var db_name=mydb --dry-run
@@ -112,21 +106,28 @@ ramble job run myjob.nomad.hcl
 ```
 ramble
 ├── server              # Start the web server
+├── migrate             # Database migration utilities
+├── login / logout      # Store or remove the API token for a registry
 ├── pack
 │   ├── list            # List packs from registry
 │   ├── info <pack>     # Get pack details
-│   ├── run <pack>      # Download, render, and submit to Nomad
-│   └── render <pack>   # Render templates without submitting
+│   ├── run <pack>      # Download, render, and submit to the cluster
+│   ├── render <pack>   # Render templates without submitting
+│   ├── publish         # Publish a pack version
+│   └── delete <pack>   # Delete a pack
 ├── job
 │   ├── list            # List jobs from registry
 │   ├── info <job>      # Get job details
-│   ├── run <file>      # Submit a raw .nomad.hcl file
-│   └── validate <file> # Validate a job file
+│   ├── run <file>      # Submit a job file or registry job
+│   ├── validate <file> # Validate a job file
+│   ├── publish         # Publish a job version
+│   └── delete <job>    # Delete a job
 ├── registry
 │   ├── list            # List configured registries
 │   ├── add <name>      # Add a new registry
 │   ├── remove <name>   # Remove a registry
-│   └── default <name>  # Set default registry
+│   ├── default <name>  # Set default registry
+│   └── browse          # Browse namespaces on a registry
 ├── cache
 │   ├── list            # Show cached packs
 │   ├── clear           # Clear cache
@@ -138,7 +139,7 @@ ramble
 
 ### Prerequisites
 
-- Go 1.23+
+- Go 1.27+
 - PostgreSQL
 
 ### Local Development
@@ -177,15 +178,24 @@ docker run -p 3000:3000 \
 
 ## Documentation
 
-Full documentation is available at:
+Documentation:
 - [Getting Started](docs/getting-started.md)
 - [Web Interface](docs/web-interface.md)
 - [CLI Commands](docs/cli/overview.md)
+- [Authentication](docs/cli/auth.md)
+- [Publishing](docs/cli/publish.md)
 - [API Reference](docs/api.md)
 
 ## Deployment
 
-For production setup and self-hosting instructions, see the [Self-Hosting Guide](SELF-HOSTING.md).
+Self-hosting a registry: [Self-Hosting Guide](SELF-HOSTING.md).
+
+The public registry at ramble.openwander.org is released with
+`gh workflow run release.yml -f bump_type=patch`. The workflow tags the release,
+builds the multi-arch image, pushes `ghcr.io/open-wander/ramble:<version>`, scans
+it and runs `deploy/nomad/ramble.nomad.hcl` with the image as a variable. Nothing
+is edited on any server. Details: [docs/deployment.md](docs/deployment.md) and
+[deploy/nomad/README.md](deploy/nomad/README.md).
 
 ## License
 

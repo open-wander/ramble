@@ -1,3 +1,5 @@
+// Package nomad submits jobs to a Wander or HashiCorp Nomad cluster through
+// the orchestrator's own CLI.
 package nomad
 
 import (
@@ -8,6 +10,25 @@ import (
 	"path/filepath"
 	"strings"
 )
+
+// CLI is the orchestrator binary that runs, validates and plans jobs.
+type CLI string
+
+const (
+	// Wander is preferred: it accepts the same job files and NOMAD_* settings.
+	Wander CLI = "wander"
+	Nomad  CLI = "nomad"
+)
+
+// FindCLI returns wander when it is in PATH, otherwise nomad.
+func FindCLI() (CLI, error) {
+	for _, c := range []CLI{Wander, Nomad} {
+		if _, err := exec.LookPath(string(c)); err == nil {
+			return c, nil
+		}
+	}
+	return "", fmt.Errorf("neither wander nor nomad was found in PATH; install Wander from https://openwander.org/wander/")
+}
 
 // validateTempFilePath ensures the file path is within the system temp directory
 // to prevent path injection attacks
@@ -20,151 +41,113 @@ func validateTempFilePath(path string) error {
 	return nil
 }
 
-// SubmitJob submits a job to Nomad by shelling out to the nomad binary
-func SubmitJob(jobHCL string, addr string) error {
-	// Write job to temp file
-	tmpFile, err := os.CreateTemp("", "ramble-job-*.nomad.hcl")
-	if err != nil {
-		return fmt.Errorf("failed to create temp file: %w", err)
-	}
-	defer os.Remove(tmpFile.Name())
-
-	if _, err := tmpFile.WriteString(jobHCL); err != nil {
-		_ = tmpFile.Close() // Close on write error, ignore close error
-		return fmt.Errorf("failed to write job file: %w", err)
-	}
-	if err := tmpFile.Close(); err != nil {
-		return fmt.Errorf("failed to close job file: %w", err)
-	}
-
-	// Validate temp file path to prevent command injection
-	tmpPath := filepath.Clean(tmpFile.Name())
-	if err := validateTempFilePath(tmpPath); err != nil {
-		return err
-	}
-
-	// Build nomad command with validated path
-	// G204: Subprocess uses hardcoded "nomad" executable and validated temp file path
-	cmd := exec.Command("nomad", "job", "run", tmpPath) //#nosec G204,G702 -- executable is hardcoded, path is validated temp file
-
-	// Set environment
-	cmd.Env = os.Environ()
-	if addr != "" {
-		cmd.Env = append(cmd.Env, "NOMAD_ADDR="+addr)
-	}
-
-	// Connect stdout/stderr
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-
-	// Run
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("nomad job run failed: %w", err)
-	}
-
-	return nil
-}
-
-// ValidateJob validates a job without submitting it
-func ValidateJob(jobHCL string, addr string) error {
-	// Write job to temp file
-	tmpFile, err := os.CreateTemp("", "ramble-job-*.nomad.hcl")
-	if err != nil {
-		return fmt.Errorf("failed to create temp file: %w", err)
-	}
-	defer os.Remove(tmpFile.Name())
-
-	if _, err := tmpFile.WriteString(jobHCL); err != nil {
-		_ = tmpFile.Close() // Close on write error, ignore close error
-		return fmt.Errorf("failed to write job file: %w", err)
-	}
-	if err := tmpFile.Close(); err != nil {
-		return fmt.Errorf("failed to close job file: %w", err)
-	}
-
-	// Validate temp file path to prevent command injection
-	tmpPath := filepath.Clean(tmpFile.Name())
-	if err := validateTempFilePath(tmpPath); err != nil {
-		return err
-	}
-
-	// Build nomad validate command with validated path
-	// G204: Subprocess uses hardcoded "nomad" executable and validated temp file path
-	cmd := exec.Command("nomad", "job", "validate", tmpPath) //#nosec G204,G702 -- executable is hardcoded, path is validated temp file
-
-	// Set environment
-	cmd.Env = os.Environ()
-	if addr != "" {
-		cmd.Env = append(cmd.Env, "NOMAD_ADDR="+addr)
-	}
-
-	// Capture output
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-
-	// Run
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("validation failed: %s", stderr.String())
-	}
-
-	return nil
-}
-
-// PlanJob runs nomad job plan to show what would change
-func PlanJob(jobHCL string, addr string) (string, error) {
-	// Write job to temp file
+// writeJobFile writes the job to a temp file and returns its validated path.
+// The caller removes the file.
+func writeJobFile(jobHCL string) (string, error) {
 	tmpFile, err := os.CreateTemp("", "ramble-job-*.nomad.hcl")
 	if err != nil {
 		return "", fmt.Errorf("failed to create temp file: %w", err)
 	}
-	defer os.Remove(tmpFile.Name())
-
 	if _, err := tmpFile.WriteString(jobHCL); err != nil {
-		_ = tmpFile.Close() // Close on write error, ignore close error
+		_ = tmpFile.Close()
+		_ = os.Remove(tmpFile.Name())
 		return "", fmt.Errorf("failed to write job file: %w", err)
 	}
 	if err := tmpFile.Close(); err != nil {
+		_ = os.Remove(tmpFile.Name())
 		return "", fmt.Errorf("failed to close job file: %w", err)
 	}
-
-	// Validate temp file path to prevent command injection
 	tmpPath := filepath.Clean(tmpFile.Name())
 	if err := validateTempFilePath(tmpPath); err != nil {
+		_ = os.Remove(tmpFile.Name())
 		return "", err
 	}
+	return tmpPath, nil
+}
 
-	// Build nomad plan command with validated path
-	// G204: Subprocess uses hardcoded "nomad" executable and validated temp file path
-	cmd := exec.Command("nomad", "job", "plan", tmpPath) //#nosec G204,G702 -- executable is hardcoded, path is validated temp file
-
-	// Set environment
+// command builds `<cli> job <sub> <path>`. addr, when set, is passed as both
+// WANDER_ADDR and NOMAD_ADDR, so it wins over either in the environment.
+func (c CLI) command(sub, path, addr string) (*exec.Cmd, error) {
+	switch sub {
+	case "run", "validate", "plan":
+	default:
+		return nil, fmt.Errorf("unsupported job subcommand %q", sub)
+	}
+	var cmd *exec.Cmd
+	switch c {
+	case Wander:
+		cmd = exec.Command("wander", "job", sub, path) //#nosec G204,G702 -- executable is fixed, subcommand is checked above, path is a validated temp file
+	case Nomad:
+		cmd = exec.Command("nomad", "job", sub, path) //#nosec G204,G702 -- executable is fixed, subcommand is checked above, path is a validated temp file
+	default:
+		return nil, fmt.Errorf("unsupported orchestrator %q", c)
+	}
 	cmd.Env = os.Environ()
 	if addr != "" {
-		cmd.Env = append(cmd.Env, "NOMAD_ADDR="+addr)
+		cmd.Env = append(cmd.Env, "WANDER_ADDR="+addr, "NOMAD_ADDR="+addr)
 	}
+	return cmd, nil
+}
 
-	// Capture output
+// Submit runs the job, streaming the CLI's output.
+func (c CLI) Submit(jobHCL, addr string) error {
+	path, err := writeJobFile(jobHCL)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(path)
+
+	cmd, err := c.command("run", path, addr)
+	if err != nil {
+		return err
+	}
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("%s job run failed: %w", c, err)
+	}
+	return nil
+}
+
+// Validate checks the job without submitting it.
+func (c CLI) Validate(jobHCL, addr string) error {
+	path, err := writeJobFile(jobHCL)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(path)
+
+	cmd, err := c.command("validate", path, addr)
+	if err != nil {
+		return err
+	}
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("validation failed: %s", stderr.String())
+	}
+	return nil
+}
+
+// Plan shows what running the job would change.
+func (c CLI) Plan(jobHCL, addr string) (string, error) {
+	path, err := writeJobFile(jobHCL)
+	if err != nil {
+		return "", err
+	}
+	defer os.Remove(path)
+
+	cmd, err := c.command("plan", path, addr)
+	if err != nil {
+		return "", err
+	}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
-
-	// Run (plan exits 1 if there are changes, which is not an error)
-	// Ignore the error from Run() since exit code 1 is normal for plan with changes
+	// plan exits 1 when there are changes, which is not an error.
 	_ = cmd.Run()
-
 	if stderr.Len() > 0 {
 		return "", fmt.Errorf("plan failed: %s", stderr.String())
 	}
-
 	return stdout.String(), nil
-}
-
-// CheckNomadAvailable verifies that the nomad binary is available
-func CheckNomadAvailable() error {
-	_, err := exec.LookPath("nomad")
-	if err != nil {
-		return fmt.Errorf("nomad binary not found in PATH")
-	}
-	return nil
 }

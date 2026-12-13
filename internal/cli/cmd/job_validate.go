@@ -11,13 +11,15 @@ import (
 )
 
 var (
-	jobValidateNomadAddr string
+	jobValidateAddr string
 )
 
 var jobValidateCmd = &cobra.Command{
 	Use:   "validate <jobfile>",
-	Short: "Validate a Nomad job file",
-	Long: `Validate a Nomad job file without submitting it.
+	Short: "Validate a job file",
+	Long: `Validate a Wander or Nomad job file without submitting it.
+
+Uses the wander CLI when it is installed, otherwise nomad.
 
 Examples:
   ramble job validate ./app.nomad.hcl`,
@@ -28,7 +30,9 @@ Examples:
 func init() {
 	jobCmd.AddCommand(jobValidateCmd)
 
-	jobValidateCmd.Flags().StringVar(&jobValidateNomadAddr, "nomad-addr", "", "Nomad address (overrides NOMAD_ADDR)")
+	jobValidateCmd.Flags().StringVar(&jobValidateAddr, "addr", "", "Cluster address (overrides WANDER_ADDR and NOMAD_ADDR)")
+	jobValidateCmd.Flags().StringVar(&jobValidateAddr, "nomad-addr", "", "Same as --addr")
+	_ = jobValidateCmd.Flags().MarkDeprecated("nomad-addr", "use --addr")
 }
 
 func runJobValidate(cmd *cobra.Command, args []string) error {
@@ -44,13 +48,12 @@ func runJobValidate(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("failed to read job file: %w", err)
 	}
 
-	// Check nomad is available
-	if err := nomad.CheckNomadAvailable(); err != nil {
+	cli, err := nomad.FindCLI()
+	if err != nil {
 		return err
 	}
 
-	// Validate
-	if err := nomad.ValidateJob(string(content), jobValidateNomadAddr); err != nil {
+	if err := cli.Validate(string(content), jobValidateAddr); err != nil {
 		return err
 	}
 

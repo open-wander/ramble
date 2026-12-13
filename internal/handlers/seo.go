@@ -32,10 +32,10 @@ func GetResourceSEO(c *fiber.Ctx, resource models.NomadResource, displayName str
 	baseURL := GetBaseURL(c)
 	canonicalURL := fmt.Sprintf("%s/%s/%s", baseURL, displayName, resource.Name)
 
-	title := fmt.Sprintf("%s/%s - RMBL Nomad Registry", displayName, resource.Name)
+	title := fmt.Sprintf("%s/%s - RMBL Wander and Nomad Registry", displayName, resource.Name)
 	description := resource.Description
 	if description == "" {
-		description = fmt.Sprintf("HashiCorp Nomad %s for %s. Download and deploy on RMBL.", resource.Type, resource.Name)
+		description = fmt.Sprintf("Wander and HashiCorp Nomad %s for %s. Download and deploy on RMBL.", resource.Type, resource.Name)
 	}
 	// Limit description to 160 characters for SEO
 	if len(description) > 160 {
@@ -64,7 +64,7 @@ func GetProfileSEO(c *fiber.Ctx, displayName string, resourceCount int, isOrg bo
 	}
 
 	title := fmt.Sprintf("%s - %s Profile - RMBL", displayName, entityType)
-	description := fmt.Sprintf("%s %s on RMBL Nomad Registry. %d published resources.", entityType, displayName, resourceCount)
+	description := fmt.Sprintf("%s %s on RMBL, the Wander and Nomad registry. %d published resources.", entityType, displayName, resourceCount)
 
 	return SEOData{
 		Title:        title,
@@ -78,8 +78,8 @@ func GetHomeSEO(c *fiber.Ctx) SEOData {
 	baseURL := GetBaseURL(c)
 
 	return SEOData{
-		Title:        "RMBL - Community Nomad Registry for Jobs and Packs",
-		Description:  "Discover, share, and deploy HashiCorp Nomad job specifications and packs. Community-driven registry for Nomad infrastructure.",
+		Title:        "RMBL - Community Wander and Nomad Registry for Jobs and Packs",
+		Description:  "Discover, share and deploy job files and packs for Wander and HashiCorp Nomad. Community registry for Wander and Nomad clusters.",
 		CanonicalURL: baseURL,
 	}
 }
@@ -89,8 +89,8 @@ func GetSearchSEO(c *fiber.Ctx, query string, resultCount int) SEOData {
 	baseURL := GetBaseURL(c)
 	canonicalURL := fmt.Sprintf("%s/search?q=%s", baseURL, query)
 
-	title := fmt.Sprintf("Search: %s - RMBL Nomad Registry", query)
-	description := fmt.Sprintf("Found %d Nomad resources matching '%s'. Browse jobs and packs on RMBL.", resultCount, query)
+	title := fmt.Sprintf("Search: %s - RMBL Wander and Nomad Registry", query)
+	description := fmt.Sprintf("Found %d jobs and packs matching '%s'. Browse jobs and packs on RMBL.", resultCount, query)
 
 	return SEOData{
 		Title:        title,

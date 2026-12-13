@@ -21,7 +21,7 @@ var (
 var jobListCmd = &cobra.Command{
 	Use:   "list",
 	Short: "List jobs from the registry",
-	Long: `List all available Nomad job files from the registry.
+	Long: `List all available job files from the registry.
 
 Examples:
   ramble job list                    List all jobs

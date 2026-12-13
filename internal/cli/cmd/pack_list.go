@@ -22,7 +22,7 @@ var (
 var packListCmd = &cobra.Command{
 	Use:   "list",
 	Short: "List packs from the registry",
-	Long: `List all available Nomad packs from the registry.
+	Long: `List all available packs from the registry.
 
 Examples:
   ramble pack list                          List all packs

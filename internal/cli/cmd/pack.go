@@ -6,8 +6,8 @@ import (
 
 var packCmd = &cobra.Command{
 	Use:   "pack",
-	Short: "Manage Nomad packs",
-	Long: `Commands for listing, downloading, and running Nomad packs from the registry.
+	Short: "Manage Wander and Nomad packs",
+	Long: `Commands for listing, downloading, and running Wander and Nomad packs from the registry.
 
 Examples:
   ramble pack list                    List all packs

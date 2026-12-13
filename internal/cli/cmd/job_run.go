@@ -14,15 +14,17 @@ import (
 )
 
 var (
-	jobRunNomadAddr string
-	jobRunRegistry  string
-	jobRunDryRun    bool
+	jobRunAddr     string
+	jobRunRegistry string
+	jobRunDryRun   bool
 )
 
 var jobRunCmd = &cobra.Command{
 	Use:   "run <jobfile>",
-	Short: "Run a Nomad job file",
-	Long: `Submit a Nomad job file to the cluster.
+	Short: "Run a job file",
+	Long: `Submit a job file to a Wander or Nomad cluster.
+
+Uses the wander CLI when it is installed, otherwise nomad.
 
 The job can be specified as:
   - Local file path (e.g., ./app.nomad.hcl)
@@ -31,7 +33,7 @@ The job can be specified as:
 Examples:
   ramble job run ./app.nomad.hcl
   ramble job run user1/my-job
-  ramble job run ./app.nomad.hcl --nomad-addr http://localhost:4646`,
+  ramble job run ./app.nomad.hcl --addr http://localhost:4646`,
 	Args: cobra.ExactArgs(1),
 	RunE: runJobRun,
 }
@@ -39,7 +41,9 @@ Examples:
 func init() {
 	jobCmd.AddCommand(jobRunCmd)
 
-	jobRunCmd.Flags().StringVar(&jobRunNomadAddr, "nomad-addr", "", "Nomad address (overrides NOMAD_ADDR)")
+	jobRunCmd.Flags().StringVar(&jobRunAddr, "addr", "", "Cluster address (overrides WANDER_ADDR and NOMAD_ADDR)")
+	jobRunCmd.Flags().StringVar(&jobRunAddr, "nomad-addr", "", "Same as --addr")
+	_ = jobRunCmd.Flags().MarkDeprecated("nomad-addr", "use --addr")
 	jobRunCmd.Flags().StringVarP(&jobRunRegistry, "registry", "r", "", "Registry URL (uses default if not specified)")
 	jobRunCmd.Flags().BoolVar(&jobRunDryRun, "dry-run", false, "Print job content without submitting")
 }
@@ -95,12 +99,11 @@ func runJobRun(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 
-	// Check nomad is available
-	if err := nomad.CheckNomadAvailable(); err != nil {
+	cli, err := nomad.FindCLI()
+	if err != nil {
 		return err
 	}
 
-	// Submit to Nomad
-	fmt.Println("Submitting job to Nomad...")
-	return nomad.SubmitJob(jobContent, jobRunNomadAddr)
+	fmt.Printf("Submitting job with %s...\n", cli)
+	return cli.Submit(jobContent, jobRunAddr)
 }

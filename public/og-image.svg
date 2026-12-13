@@ -16,7 +16,7 @@
   <text x="600" y="340" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="72" font-weight="700" fill="white">Ramble</text>
 
   <!-- Tagline -->
-  <text x="600" y="420" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="32" fill="#a5b4fc">Community Registry for HashiCorp Nomad</text>
+  <text x="600" y="420" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="32" fill="#a5b4fc">Community Registry for Wander and Nomad</text>
 
   <!-- Subtitle -->
   <text x="600" y="480" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="24" fill="#818cf8">Packs &amp; Jobs</text>

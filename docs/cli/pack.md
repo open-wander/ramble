@@ -1,6 +1,6 @@
 # Pack Commands
 
-Commands for discovering, rendering, and running Nomad packs.
+Commands for discovering, rendering and running packs on Wander or Nomad clusters.
 
 ## pack list
 
@@ -47,7 +47,7 @@ ramble pack info myuser/mysql@v1.2.0
 
 ## pack render
 
-Render pack templates without submitting to Nomad.
+Render pack templates without submitting them.
 
 ```bash
 # Render with variables
@@ -57,7 +57,7 @@ ramble pack render myuser/mysql --var db_name=mydb --var port=3306
 ramble pack render myuser/mysql@v1.2.0 --var db_name=mydb
 
 # Variables from file
-ramble pack render myuser/mysql --var-file vars.hcl
+ramble pack render myuser/mysql --var-file vars.json
 
 # Output to file
 ramble pack render myuser/mysql --var db_name=mydb --output job.nomad.hcl
@@ -68,13 +68,13 @@ ramble pack render myuser/mysql --var db_name=mydb --output job.nomad.hcl
 | Flag | Short | Description |
 |------|-------|-------------|
 | `--var` | `-v` | Set variable (repeatable) |
-| `--var-file` | `-f` | Load variables from HCL file |
+| `--var-file` | | Load variables from a JSON file |
 | `--output` | `-o` | Write output to file |
 | `--registry` | `-r` | Registry to use |
 
 ## pack run
 
-Download, render, and submit a pack to Nomad.
+Download, render and submit a pack. The CLI submits with `wander` when it is installed, otherwise with `nomad`. The address comes from `--addr`, or from `WANDER_ADDR` or `NOMAD_ADDR`.
 
 ```bash
 # Run a pack
@@ -87,7 +87,10 @@ ramble pack run myuser/mysql --var db_name=mydb --dry-run
 ramble pack run myuser/mysql@v1.2.0 --var db_name=mydb
 
 # Variables from file
-ramble pack run myuser/mysql --var-file vars.hcl
+ramble pack run myuser/mysql --var-file vars.json
+
+# Submit to a specific cluster
+ramble pack run myuser/mysql --addr http://localhost:4646
 ```
 
 **Flags:**
@@ -95,26 +98,26 @@ ramble pack run myuser/mysql --var-file vars.hcl
 | Flag | Short | Description |
 |------|-------|-------------|
 | `--var` | `-v` | Set variable (repeatable) |
-| `--var-file` | `-f` | Load variables from HCL file |
-| `--dry-run` | | Render only, don't submit to Nomad |
+| `--var-file` | | Load variables from a JSON file |
+| `--dry-run` | | Render only, don't submit |
+| `--output` | `-o` | Write the rendered job to a file instead of submitting |
 | `--registry` | `-r` | Registry to use |
+| `--addr` | | Cluster address; overrides `WANDER_ADDR` and `NOMAD_ADDR` (`--nomad-addr` still works) |
 
 ## Variable Files
 
-Variables can be loaded from HCL files:
+Variables can be loaded from a JSON file:
 
-```hcl
-# vars.hcl
-db_name    = "mydb"
-port       = 3306
-datacenters = ["dc1", "dc2"]
-resources = {
-  cpu    = 500
-  memory = 256
+```json
+{
+  "db_name": "mydb",
+  "port": 3306,
+  "datacenters": ["dc1", "dc2"],
+  "resources": {"cpu": 500, "memory": 256}
 }
 ```
 
-Use with `--var-file vars.hcl`.
+Use with `--var-file vars.json`.
 
 ## Template Functions
 
