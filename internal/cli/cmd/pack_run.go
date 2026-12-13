@@ -16,18 +16,20 @@ import (
 )
 
 var (
-	runRegistry  string
-	runVars      []string
-	runVarFile   string
-	runDryRun    bool
-	runOutput    string
-	runNomadAddr string
+	runRegistry string
+	runVars     []string
+	runVarFile  string
+	runDryRun   bool
+	runOutput   string
+	runAddr     string
 )
 
 var packRunCmd = &cobra.Command{
 	Use:   "run <pack>",
 	Short: "Download and run a pack from the registry",
-	Long: `Download a pack from the Ramble registry, render its templates, and submit to Nomad.
+	Long: `Download a pack from the Ramble registry, render its templates, and submit the job to a Wander or Nomad cluster.
+
+Uses the wander CLI when it is installed, otherwise nomad.
 
 The pack can be specified as:
   - namespace/packname[@version] (from registry)
@@ -49,9 +51,11 @@ func init() {
 	packRunCmd.Flags().StringVarP(&runRegistry, "registry", "r", "", "Registry URL (uses default if not specified)")
 	packRunCmd.Flags().StringArrayVarP(&runVars, "var", "v", nil, "Variable override (key=value)")
 	packRunCmd.Flags().StringVar(&runVarFile, "var-file", "", "Variable file (JSON)")
-	packRunCmd.Flags().BoolVar(&runDryRun, "dry-run", false, "Render and print without submitting to Nomad")
+	packRunCmd.Flags().BoolVar(&runDryRun, "dry-run", false, "Render and print without submitting")
 	packRunCmd.Flags().StringVarP(&runOutput, "output", "o", "", "Write rendered job to file instead of submitting")
-	packRunCmd.Flags().StringVar(&runNomadAddr, "nomad-addr", "", "Nomad address (overrides NOMAD_ADDR)")
+	packRunCmd.Flags().StringVar(&runAddr, "addr", "", "Cluster address (overrides WANDER_ADDR and NOMAD_ADDR)")
+	packRunCmd.Flags().StringVar(&runAddr, "nomad-addr", "", "Same as --addr")
+	_ = packRunCmd.Flags().MarkDeprecated("nomad-addr", "use --addr")
 }
 
 func runPackRun(cmd *cobra.Command, args []string) error {
@@ -205,14 +209,13 @@ func runPackRun(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 
-	// Check nomad is available
-	if err := nomad.CheckNomadAvailable(); err != nil {
+	cli, err := nomad.FindCLI()
+	if err != nil {
 		return err
 	}
 
-	// Submit to Nomad
-	fmt.Println("Submitting job to Nomad...")
-	return nomad.SubmitJob(result, runNomadAddr)
+	fmt.Printf("Submitting job with %s...\n", cli)
+	return cli.Submit(result, runAddr)
 }
 
 // parsePackReference parses "namespace/name@version" into components

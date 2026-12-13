@@ -1,6 +1,6 @@
 # Ramble Documentation
 
-Ramble is a registry for HashiCorp Nomad job files and Nomad Packs. This guide covers everything you need to publish and consume resources.
+Ramble is a registry for Wander and HashiCorp Nomad job files and packs. This guide covers everything you need to publish and consume resources.
 
 ## Getting Started
 
@@ -35,11 +35,11 @@ Ramble will fetch your repository and index the initial version.
 
 ### Resource Requirements
 
-To successfully list your Nomad Jobs and Packs, ensure your repositories follow these structures.
+To list your jobs and packs, ensure your repositories follow these structures.
 
-#### Nomad Packs
+#### Packs
 
-A Nomad Pack is a templated job specification. Required files:
+A pack is a templated job specification. Required files:
 
 **`metadata.hcl`** (Required)
 ```hcl
@@ -52,7 +52,7 @@ pack {
 
 **`README.md`** (Required) - Documentation displayed on the registry
 
-**`templates/`** (Required) - Directory containing Nomad job templates (e.g., `my_job.nomad.tpl`)
+**`templates/`** (Required) - Directory containing job templates (e.g., `my_job.nomad.tpl`)
 
 **`variables.hcl`** (Optional) - Input variables for your pack
 
@@ -68,11 +68,11 @@ my_pack/
       └── my_job.nomad.tpl
 ```
 
-#### Nomad Jobs
+#### Jobs
 
-A Nomad Job is a standalone job specification.
+A job is a standalone job specification.
 
-**Job File** (Required) - A valid Nomad job file ending in `.nomad` or `.nomad.hcl`
+**Job File** (Required) - A valid Wander or Nomad job file ending in `.nomad` or `.nomad.hcl`
 
 **`README.md`** (Recommended) - Documentation for your job
 
@@ -152,7 +152,7 @@ ramble pack list --search mysql
 ### Running a Pack
 
 ```bash
-# Run a pack (renders and submits to Nomad)
+# Run a pack (renders and submits with wander, or nomad if wander is not installed)
 ramble pack run myuser/mysql --var db_name=mydb
 
 # Dry run (render only, don't submit)

@@ -20,7 +20,7 @@ var (
 
 var packRenderCmd = &cobra.Command{
 	Use:   "render <pack-path>",
-	Short: "Render pack templates without submitting to Nomad",
+	Short: "Render pack templates without submitting them",
 	Long: `Render a local pack's templates and output the resulting job specification.
 
 This command is useful for testing pack templates before running them.

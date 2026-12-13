@@ -64,7 +64,7 @@ func GetPacks(c *fiber.Ctx) error {
 
 	return c.Render("index", MergeContext(BaseContext(c), fiber.Map{
 		"Resources":   results,
-		"Title":       "Nomad Packs",
+		"Title":       "Wander Pack",
 		"Page":        "packs",
 		"Type":        "pack",
 		"Query":       query,
@@ -132,7 +132,7 @@ func GetJobs(c *fiber.Ctx) error {
 
 	return c.Render("index", MergeContext(BaseContext(c), fiber.Map{
 		"Resources":   results,
-		"Title":       "Nomad Jobs",
+		"Title":       "Wander Job",
 		"Page":        "jobs",
 		"Type":        "job",
 		"Query":       query,

@@ -76,7 +76,7 @@ ramble pack info myuser/mysql
 ### Run a Pack
 
 ```bash
-# Render and submit to Nomad
+# Render and submit (with wander, or nomad if wander is not installed)
 ramble pack run myuser/mysql --var db_name=mydb
 
 # Dry run (render only, don't submit)

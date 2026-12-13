@@ -1,6 +1,6 @@
 # Ramble Documentation
 
-Ramble is a registry for HashiCorp Nomad job files and Nomad Packs, with a built-in CLI for discovering, rendering, and running packs.
+Ramble is a registry for [Wander](https://openwander.org/wander/) and HashiCorp Nomad job files and packs, with a CLI for discovering, rendering, running and publishing them. Wander is a drop-in replacement for Nomad 1.6.5 and runs the same job files and packs.
 
 ## Quick Links
 
@@ -13,7 +13,7 @@ Ramble is a registry for HashiCorp Nomad job files and Nomad Packs, with a built
 
 ### Registry Server
 - **Modern UI** - Responsive design with live search
-- **Job & Pack Registry** - Discover and share Nomad specifications
+- **Job & Pack Registry** - Discover and share job files and packs for Wander and Nomad
 - **Versioning** - Git tag-based version management
 - **Webhooks** - Automatic updates on new releases
 - **Organizations** - Team collaboration features
@@ -21,7 +21,7 @@ Ramble is a registry for HashiCorp Nomad job files and Nomad Packs, with a built
 ### CLI Tool
 - **Pack Discovery** - Search and browse packs from registries
 - **Template Rendering** - Render pack templates with variables
-- **Direct Submission** - Run packs and jobs on Nomad clusters
+- **Direct Submission** - Run packs and jobs on Wander or Nomad clusters
 - **Multi-Registry** - Manage multiple registries
 - **Caching** - Local pack caching for offline use
 
@@ -33,7 +33,7 @@ ramble
 ├── pack
 │   ├── list            # List packs from registry
 │   ├── info <pack>     # Get pack details
-│   ├── run <pack>      # Download, render, and submit to Nomad
+│   ├── run <pack>      # Download, render, and submit to the cluster
 │   └── render <pack>   # Render templates without submitting
 ├── job
 │   ├── list            # List jobs from registry

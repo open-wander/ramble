@@ -18,13 +18,13 @@ var (
 
 var rootCmd = &cobra.Command{
 	Use:   "ramble",
-	Short: "Ramble - Nomad Job & Pack Registry",
-	Long: `Ramble is a registry for HashiCorp Nomad job files and Nomad Packs.
+	Short: "Ramble - Wander and Nomad Job & Pack Registry",
+	Long: `Ramble is a registry for Wander and HashiCorp Nomad job files and packs.
 
 This CLI allows you to:
   - Run the Ramble web server
   - List, search, and run packs from the registry
-  - List, search, and run Nomad job files
+  - List, search, and run job files
   - Browse and search registry namespaces
 
 Examples:

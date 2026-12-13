@@ -1,6 +1,8 @@
 # CLI Overview
 
-The Ramble CLI lets you discover, render, and run Nomad packs directly from the command line.
+The Ramble CLI lets you discover, render and run packs and jobs on Wander or HashiCorp Nomad clusters from the command line.
+
+It submits with `wander` when it is installed, otherwise with `nomad`. The address comes from `--addr`, or from `WANDER_ADDR` or `NOMAD_ADDR`.
 
 ## Installation
 
@@ -40,12 +42,12 @@ ramble registry default myregistry
 
 ## Environment Variables
 
-The CLI respects standard Nomad environment variables:
+Jobs are submitted through the `wander` or `nomad` CLI, which reads these variables. Wander also accepts `WANDER_` versions, such as `WANDER_ADDR` and `WANDER_TOKEN`, and uses them first.
 
 | Variable | Description |
 |----------|-------------|
-| `NOMAD_ADDR` | Nomad server address (default: `http://127.0.0.1:4646`) |
-| `NOMAD_TOKEN` | Nomad ACL token |
+| `NOMAD_ADDR` | Cluster address (default: `http://127.0.0.1:4646`); `--addr` overrides it |
+| `NOMAD_TOKEN` | ACL token |
 | `NOMAD_CACERT` | Path to CA certificate |
 | `NOMAD_CLIENT_CERT` | Path to client certificate |
 | `NOMAD_CLIENT_KEY` | Path to client key |

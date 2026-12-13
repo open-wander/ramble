@@ -1,6 +1,8 @@
 # Job Commands
 
-Commands for listing, running, and validating Nomad job files.
+Commands for listing, running and validating Wander and Nomad job files.
+
+The CLI submits with `wander` when it is installed, otherwise with `nomad`. The address comes from `--addr`, or from `WANDER_ADDR` or `NOMAD_ADDR`.
 
 ## job list
 
@@ -46,7 +48,7 @@ ramble job info myuser/postgres@v1.0.0
 
 ## job run
 
-Submit a Nomad job file.
+Submit a job file to a Wander or Nomad cluster.
 
 ```bash
 # Run a local job file
@@ -58,34 +60,34 @@ ramble job run myuser/postgres
 # Run specific version
 ramble job run myuser/postgres@v1.0.0
 
-# Dry run (validate only)
+# Print the job without submitting it
 ramble job run myjob.nomad.hcl --dry-run
+
+# Submit to a specific cluster
+ramble job run myjob.nomad.hcl --addr http://localhost:4646
 ```
 
 **Flags:**
 
 | Flag | Short | Description |
 |------|-------|-------------|
-| `--dry-run` | | Validate only, don't submit to Nomad |
+| `--dry-run` | | Print the job without submitting it |
 | `--registry` | `-r` | Registry to use (for registry jobs) |
+| `--addr` | | Cluster address; overrides `WANDER_ADDR` and `NOMAD_ADDR` (`--nomad-addr` still works) |
 
 ## job validate
 
-Validate a Nomad job file without submitting.
+Validate a local job file without submitting it.
 
 ```bash
-# Validate local file
 ramble job validate myjob.nomad.hcl
-
-# Validate from registry
-ramble job validate myuser/postgres
 ```
 
-This command parses the job file and runs `nomad job validate` to check for errors.
+This command runs `wander job validate`, or `nomad job validate` when Wander is not installed. `--addr` sets the cluster address.
 
 ## Job File Format
 
-Ramble works with standard Nomad job files:
+Ramble works with standard job files, which run on Wander and on Nomad:
 
 ```hcl
 job "example" {
