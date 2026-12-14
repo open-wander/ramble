@@ -59,6 +59,7 @@ Local server configuration: `config.example.yml` and `SELF-HOSTING.md`.
 - Static assets are local files in `public/assets`, named `<name>@<version>.min.js` (or `.css`). Do not add CDN links. Each one is listed in `package.json` and `package-lock.json` so Dependabot and osv-scanner see it; nothing is installed from them. Upgrading a file means replacing it, updating the template, `package.json` and the lockfile (`npm install --package-lock-only --ignore-scripts`); `TestVendoredAssetsMatchPackageJSON` checks they agree.
 - Outbound HTTP requests to user-supplied URLs go through `security.NewProtectedClient`.
 - `ramble server` logs JSON through `log/slog` (`internal/services/logger`). Log messages are dotted event names such as `http.request` or `db.slow_query`, with details in fields.
+- With `SENTRY_DSN` set, every ERROR record also goes to Sentry (`internal/services/logger/sentry.go`), grouped by `msg` and limited to one event per `msg` a minute. Log at ERROR only for faults someone should fix; expected failures belong at WARN.
 - Logs contain IP addresses and usernames. Do not copy log output into commits, issues or pull requests beyond the lines needed.
 - A change to a `/v1` handler or model needs `make openapi apiclient`, with the regenerated files committed.
 - Tool versions in the `Makefile` and the `Dockerfile` must match (`make check-pins`).

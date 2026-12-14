@@ -120,6 +120,6 @@ func startUpdateCheck(ctx context.Context, u *updateChecker, opts updatecheck.Op
 	if updatecheck.Disabled(rambleupdate.Product, nil) || !rambleupdate.ValidVersion(u.version) {
 		return false
 	}
-	go updatecheck.Run(ctx, u.check, opts)
+	go updatecheck.Run(ctx, reportPanics(u.log, "update_check", u.check), opts)
 	return true
 }

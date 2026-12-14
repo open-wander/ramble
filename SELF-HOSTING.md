@@ -126,6 +126,24 @@ For password reset functionality:
 | `SMTP_PASSWORD` | SMTP password |
 | `FROM_ADDRESS` | From email address |
 
+#### Error Reporting (Optional)
+
+Ramble can send errors to Sentry or a Sentry-compatible service such as GlitchTip. Nothing is sent unless `SENTRY_DSN` is set.
+
+| Variable | Description |
+|----------|-------------|
+| `SENTRY_DSN` | Project DSN |
+| `SENTRY_ENVIRONMENT` | Environment name on each event. Default: `production` |
+
+What is sent:
+
+- Panics in request handlers and in the background jobs (maintenance and update check), with the stack.
+- Every log line at ERROR level, including the `http.request` line of each 5xx response. Each event name (`msg`) sends at most one event a minute and is grouped as one issue. The log output itself does not change.
+
+Query strings, cookies, request bodies, credential headers and the client IP address are removed before an event is sent. 4xx responses are not sent.
+
+On SIGTERM or SIGINT the server stops accepting requests, waits up to 10 seconds for requests in flight, and sends any queued events before it exits.
+
 ### Example Production Compose
 
 ```yaml

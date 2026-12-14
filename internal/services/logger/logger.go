@@ -30,11 +30,14 @@ func initWithWriter(w io.Writer) {
 
 	// Dependencies that call the slog package functions get the same handler.
 	slog.SetDefault(Log)
+	stdlogToSlog()
+}
 
-	// Route any stdlib log output (ours or a dependency's) through slog so it
-	// is JSON too. This must follow SetDefault: SetDefault points the stdlib
-	// log at the handler with the raw text as msg, which would break the
-	// dotted-key contract.
+// stdlogToSlog routes any stdlib log output (ours or a dependency's) through
+// slog so it is JSON too. It must follow every SetDefault: SetDefault points
+// the stdlib log at the handler with the raw text as msg, which would break
+// the dotted-key contract.
+func stdlogToSlog() {
 	stdlog.SetFlags(0)
 	stdlog.SetOutput(stdlibWriter{})
 }
