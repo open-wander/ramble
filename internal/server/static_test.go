@@ -31,7 +31,9 @@ func TestStaticFilesServed(t *testing.T) {
 	}
 	for _, p := range paths {
 		t.Run(p, func(t *testing.T) {
-			resp, err := app.Test(httptest.NewRequest("GET", p, nil))
+			// app.Test gives up after 1s by default, which a busy CI runner can exceed
+			// on the first reads from disk.
+			resp, err := app.Test(httptest.NewRequest("GET", p, nil), 10_000)
 			if err != nil {
 				t.Fatal(err)
 			}
