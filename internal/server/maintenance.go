@@ -3,7 +3,9 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
+	"runtime/debug"
 	"time"
 
 	"github.com/open-wander/updates/updatecheck"
@@ -62,7 +64,7 @@ func (m *maintenance) run(ctx context.Context) error {
 // startMaintenance runs the job in the background: first within seconds of
 // start, then about daily. after is injectable for tests; nil uses time.After.
 func startMaintenance(ctx context.Context, m *maintenance, after func(time.Duration) <-chan time.Time) {
-	go updatecheck.Run(ctx, m.run, updatecheck.Options{After: after})
+	go updatecheck.Run(ctx, logPanics(m.log, "maintenance", m.run), updatecheck.Options{After: after})
 }
 
 // startBackgroundJobs starts the update check and the maintenance job. Only
@@ -70,4 +72,23 @@ func startMaintenance(ctx context.Context, m *maintenance, after func(time.Durat
 func startBackgroundJobs(ctx context.Context, u *updateChecker, m *maintenance, opts updatecheck.Options) {
 	startUpdateCheck(ctx, u, opts)
 	startMaintenance(ctx, m, opts.After)
+}
+
+// logPanics logs a panic in a background job as job.panic, with the stack.
+// updatecheck.Run recovers panics itself but drops them silently.
+func logPanics(l *slog.Logger, job string, f func(context.Context) error) func(context.Context) error {
+	return func(ctx context.Context) (err error) {
+		defer func() {
+			r := recover()
+			if r == nil {
+				return
+			}
+			l.LogAttrs(ctx, slog.LevelError, "job.panic",
+				slog.String("job", job),
+				slog.String("panic", fmt.Sprint(r)),
+				slog.String("stack", string(debug.Stack())))
+			err = fmt.Errorf("%s: panic: %v", job, r)
+		}()
+		return f(ctx)
+	}
 }
