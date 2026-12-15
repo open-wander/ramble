@@ -207,15 +207,12 @@ func HandleWebhook(c *fiber.Ctx) error {
 		slog.Uint64("resource_id", uint64(idNum)),
 	)
 
-	// Extract authentication headers and query params
-	signature := c.Get("X-Hub-Signature-256")
-	timestamp := c.Get("X-Webhook-Timestamp")
-	querySecret := c.Query("secret")
-
-	// Validate webhook request
-	valid, isLegacy, reason := ValidateWebhookRequest(
-		c.Body(), signature, timestamp, querySecret, resource.WebhookSecret,
-	)
+	valid, isLegacy, reason := validateResourceWebhook(c.Body(), webhookCreds{
+		Signature:   c.Get("X-Hub-Signature-256"),
+		Timestamp:   c.Get("X-Webhook-Timestamp"),
+		GitLabToken: c.Get("X-Gitlab-Token"),
+		QuerySecret: c.Query("secret"),
+	}, resource.WebhookSecret)
 
 	if !valid {
 		// Log validation failure with reason (for debugging)

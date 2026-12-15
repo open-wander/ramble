@@ -168,9 +168,9 @@
                     <dt class="text-sm font-medium text-gray-500 dark:text-gray-400">Webhook Settings</dt>
                     <dd class="mt-1 text-sm text-gray-900 dark:text-gray-100 sm:mt-0 sm:col-span-2">
                         <div class="flex items-center space-x-2">
-                            <code class="bg-gray-100 dark:bg-gray-700 px-2 py-1 rounded text-xs">http://{{.Host}}/resource/{{.Resource.ID}}/webhook</code>
+                            <code class="bg-gray-100 dark:bg-gray-700 px-2 py-1 rounded text-xs">{{.WebhookURL}}</code>
                             <button
-                                _="on click call navigator.clipboard.writeText('http://{{.Host}}/resource/{{.Resource.ID}}/webhook') then set my.innerText to 'Copied!' then wait 2s then set my.innerText to 'Copy'"
+                                _="on click call navigator.clipboard.writeText('{{.WebhookURL}}') then set my.innerText to 'Copied!' then wait 2s then set my.innerText to 'Copy'"
                                 class="text-xs text-indigo-600 dark:text-indigo-400 hover:underline"
                             >Copy URL</button>
                             <span class="text-gray-300 dark:text-gray-600">|</span>
@@ -181,10 +181,10 @@
                             >Rotate Secret</button>
                         </div>
                         <div class="mt-2 text-xs text-gray-500 dark:text-gray-400">
-                            <p class="font-medium mb-1">Required Headers:</p>
+                            <p class="font-medium mb-1">Setup:</p>
                             <ul class="list-disc list-inside space-y-1">
-                                <li><code class="bg-gray-100 dark:bg-gray-700 px-1 rounded">X-Hub-Signature-256</code>: sha256=&lt;HMAC-SHA256 of timestamp.body&gt;</li>
-                                <li><code class="bg-gray-100 dark:bg-gray-700 px-1 rounded">X-Webhook-Timestamp</code>: Unix timestamp (seconds)</li>
+                                <li>GitHub: Settings &gt; Webhooks &gt; Add webhook. Payload URL as above, content type <code class="bg-gray-100 dark:bg-gray-700 px-1 rounded">application/json</code>, the secret below, and the event "Branch or tag creation".</li>
+                                <li>GitLab: Settings &gt; Webhooks. URL as above, the secret below as the secret token, and the trigger "Tag push events".</li>
                             </ul>
                         </div>
                         <div class="mt-2">
@@ -196,7 +196,7 @@
                             >Copy Secret</button>
                         </div>
                         <p class="mt-2 text-xs text-gray-400 dark:text-gray-500">
-                            Signature is computed as: HMAC-SHA256(secret, "timestamp.body")
+                            Other senders: <code>X-Hub-Signature-256: sha256=HMAC-SHA256(secret, body)</code>.
                         </p>
                         {{if not .Resource.LastWebhookDelivery.IsZero}}
                         <div class="mt-2 flex flex-col space-y-1">

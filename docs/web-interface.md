@@ -94,13 +94,13 @@ The registry will create a version entry and fetch the README and content for th
 
 To automatically update when you push new tags:
 
-1. Go to your resource's settings page
-2. Copy the **Webhook URL** and **Secret**
+1. Open your resource's page while signed in as its owner
+2. Copy the **Webhook URL** and **Secret** from **Webhook Settings**
 3. Add a webhook in your Git provider:
-   - **GitHub**: Settings > Webhooks > Add webhook
-   - **GitLab**: Settings > Webhooks
-4. Set content type to `application/json`
-5. Select "Tag push events" (or equivalent)
+   - **GitHub**: Settings > Webhooks > Add webhook. Paste the URL as the **Payload URL**, set **Content type** to `application/json`, paste the secret as the **Secret**, and choose **Let me select individual events** > **Branch or tag creation**.
+   - **GitLab**: Settings > Webhooks. Paste the URL, paste the secret as the **Secret token**, and select **Tag push events**.
+
+Ramble checks GitHub's `X-Hub-Signature-256` header (HMAC-SHA256 of the body with the secret) and GitLab's `X-Gitlab-Token` header. Another sender can use either one.
 
 When you push a new tag, Ramble will automatically create the new version.
 

@@ -9,6 +9,8 @@ import (
 	"os"
 	"strconv"
 	"time"
+
+	"rmbl/internal/services/github"
 )
 
 // IsLegacyAuthAllowed checks if legacy webhook authentication is enabled.
@@ -103,4 +105,41 @@ func ValidateWebhookRequest(body []byte, signature, timestamp, querySecret, stor
 	}
 
 	return false, false, "authentication failed"
+}
+
+// webhookCreds are the authentication values a resource webhook request can carry.
+type webhookCreds struct {
+	Signature   string // X-Hub-Signature-256
+	Timestamp   string // X-Webhook-Timestamp, Ramble's own format only
+	GitLabToken string // X-Gitlab-Token
+	QuerySecret string // ?secret=, legacy
+}
+
+// validateResourceWebhook accepts the format each Git host actually sends:
+//
+//   - GitHub: X-Hub-Signature-256 is HMAC-SHA256 of the body alone, with no
+//     timestamp header.
+//   - GitLab: X-Gitlab-Token is the secret itself.
+//   - Ramble's own format, signature over "timestamp.body" plus
+//     X-Webhook-Timestamp, and the legacy query secret, go through
+//     ValidateWebhookRequest as before.
+//
+// The GitHub and GitLab formats carry no timestamp, so a captured delivery can
+// be replayed. A replay only re-fetches a tag the repository already has.
+// An empty stored secret never validates: an HMAC with an empty key is
+// computable by anyone.
+func validateResourceWebhook(body []byte, cr webhookCreds, stored string) (valid, isLegacy bool, reason string) {
+	switch {
+	case cr.Signature != "" && cr.Timestamp == "":
+		if stored != "" && github.ValidateWebhookSignature(body, cr.Signature, stored) {
+			return true, false, ""
+		}
+		return false, false, "github signature validation failed"
+	case cr.GitLabToken != "" && cr.Signature == "":
+		if stored != "" && subtle.ConstantTimeCompare([]byte(cr.GitLabToken), []byte(stored)) == 1 {
+			return true, false, ""
+		}
+		return false, false, "gitlab token validation failed"
+	}
+	return ValidateWebhookRequest(body, cr.Signature, cr.Timestamp, cr.QuerySecret, stored)
 }
