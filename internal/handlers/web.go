@@ -226,6 +226,7 @@ func GetResource(c *fiber.Ctx) error {
 		"StarCount":              len(resource.StarredBy),
 		"DisplayName":            displayName,
 		"Host":                   c.Hostname(),
+		"WebhookURL":             GetBaseURL(c) + "/resource/" + strconv.FormatUint(uint64(resource.ID), 10) + "/webhook",
 		"ResourceLatestVersion":  latestVersion,
 		"LatestVersionVariables": latestVariables,
 		// SEO fields
