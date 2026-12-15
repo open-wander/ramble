@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"os/signal"
 	"regexp"
 	"runtime/debug"
 	"strings"
+	"syscall"
 	"time"
 
 	sentry "github.com/getsentry/sentry-go"
@@ -122,9 +124,32 @@ func Run(cfg Config) error {
 		port = "3000"
 	}
 	addr := ":" + port
-	startBackgroundJobs(context.Background(), newUpdateChecker(database.DB, cfg.Version, logger.Log), newMaintenance(database.DB, logger.Log), updatecheck.Options{})
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	startBackgroundJobs(ctx, newUpdateChecker(database.DB, cfg.Version, logger.Log), newMaintenance(database.DB, logger.Log), updatecheck.Options{})
 	logStarted(logger.Log, addr, cfg.Version)
-	return app.Listen(addr)
+	return serve(ctx, app, addr, logger.Log)
+}
+
+// shutdownTimeout is how long in-flight requests get after SIGTERM. The Nomad
+// job's kill_timeout (15s) must cover it plus the Sentry flush (2s).
+const shutdownTimeout = 10 * time.Second
+
+// serve runs app until it fails or ctx is cancelled, then shuts it down
+// gracefully so Run's deferred work (the Sentry flush) runs before exit.
+func serve(ctx context.Context, app *fiber.App, addr string, l *slog.Logger) error {
+	errc := make(chan error, 1)
+	go func() { errc <- app.Listen(addr) }()
+	select {
+	case err := <-errc:
+		return err
+	case <-ctx.Done():
+	}
+	l.Info("server.shutting_down")
+	if err := app.ShutdownWithTimeout(shutdownTimeout); err != nil {
+		l.Error("server.shutdown_failed", logger.Err(err))
+	}
+	return <-errc
 }
 
 // useRequestMiddleware registers the security, /v1 limiter and session
