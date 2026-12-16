@@ -50,3 +50,6 @@ temp/
 # Planning docs (local only)
 .planning/
 node_modules/
+
+# deslop duplicate-code scanner reports and cache
+.deslop/

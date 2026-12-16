@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/url"
@@ -22,6 +23,10 @@ import (
 func isPermanentError(err error) bool {
 	if err == nil {
 		return false
+	}
+	var notFound *fileNotFoundError
+	if errors.As(err, &notFound) || errors.Is(err, errUnsupportedHost) {
+		return true
 	}
 
 	errStr := strings.ToLower(err.Error())
@@ -59,8 +64,32 @@ func stripURLUserinfo(s string) string {
 	return u.String()
 }
 
-// downloadFileWithRetry wraps downloadFile with exponential backoff retry logic
-func downloadFileWithRetry(ctx context.Context, repoURL, fileName string) (string, error) {
+// jobFilePath is the job file to fetch: the resource's file path, or
+// <name>.nomad.hcl when it has none.
+func jobFilePath(name, filePath string) string {
+	if filePath != "" {
+		return filePath
+	}
+	if strings.HasSuffix(name, ".nomad.hcl") {
+		return name
+	}
+	return name + ".nomad.hcl"
+}
+
+// failureLevel is WARN for a permanent failure, which comes from the
+// repository or the resource's settings (a missing file, an unsupported host),
+// and ERROR for one that persisted through the retries.
+func failureLevel(err error) slog.Level {
+	if isPermanentError(err) {
+		return slog.LevelWarn
+	}
+	return slog.LevelError
+}
+
+// downloadFileWithRetry wraps downloadFileAt with exponential backoff retry
+// logic. ref is the version tag to try before the default branches; empty
+// means the default branches only.
+func downloadFileWithRetry(ctx context.Context, repoURL, fileName, ref string) (string, error) {
 	log := logger.FromContextOr(ctx, logger.Log).With(
 		slog.String("repo_url", stripURLUserinfo(repoURL)),
 		slog.String("file_name", fileName),
@@ -86,7 +115,7 @@ func downloadFileWithRetry(ctx context.Context, repoURL, fileName string) (strin
 		attempt++
 		log.Debug("download.attempt", slog.Int("attempt", attempt))
 
-		content, err := downloadFile(repoURL, fileName)
+		content, err := downloadFileAt(repoURL, fileName, ref)
 		if err != nil {
 			lastErr = err
 
@@ -108,7 +137,7 @@ func downloadFileWithRetry(ctx context.Context, repoURL, fileName string) (strin
 
 	err := backoff.Retry(operation, b)
 	if err != nil {
-		log.Error("download.failed", logger.Err(err), slog.Int("total_attempts", attempt))
+		log.Log(ctx, failureLevel(lastErr), "download.failed", logger.Err(err), slog.Int("total_attempts", attempt))
 		return "", lastErr
 	}
 
@@ -174,7 +203,7 @@ func fetchVersionContent(ctx context.Context, resID uint, versionStr, repoURL, r
 	// Download README (non-fatal if fails)
 	g.Go(func() error {
 		var err error
-		readme, err = downloadFileWithRetry(gctx, repoURL, "README.md")
+		readme, err = downloadFileWithRetry(gctx, repoURL, "README.md", versionStr)
 		readmeErr = err
 		return nil // Don't fail the group for README
 	})
@@ -183,20 +212,17 @@ func fetchVersionContent(ctx context.Context, resID uint, versionStr, repoURL, r
 	g.Go(func() error {
 		var err error
 		if resType == string(models.ResourceTypeJob) {
-			fetchPath := filePath
-			if fetchPath == "" {
-				fetchPath = resName
-				if !strings.HasSuffix(fetchPath, ".nomad.hcl") {
-					fetchPath = fetchPath + ".nomad.hcl"
-				}
-			}
-			content, err = downloadFileWithRetry(gctx, repoURL, fetchPath)
+			content, err = downloadFileWithRetry(gctx, repoURL, jobFilePath(resName, filePath), versionStr)
 			contentErr = err
+			var notFound *fileNotFoundError
+			if filePath == "" && errors.As(err, &notFound) {
+				return fmt.Errorf("failed to fetch job file: %w; if the job file has another name, set Job File Path in the job's settings", err)
+			}
 			if err != nil {
 				return fmt.Errorf("failed to fetch job file: %w", err)
 			}
 		} else if resType == string(models.ResourceTypePack) {
-			content, err = downloadFileWithRetry(gctx, repoURL, "metadata.hcl")
+			content, err = downloadFileWithRetry(gctx, repoURL, "metadata.hcl", versionStr)
 			contentErr = err
 			if err != nil {
 				return fmt.Errorf("failed to fetch metadata.hcl: %w", err)
@@ -208,7 +234,7 @@ func fetchVersionContent(ctx context.Context, resID uint, versionStr, repoURL, r
 	// Download variables for pack type (non-fatal if fails)
 	if resType == string(models.ResourceTypePack) {
 		g.Go(func() error {
-			varsContent, err := downloadFileWithRetry(gctx, repoURL, "variables.hcl")
+			varsContent, err := downloadFileWithRetry(gctx, repoURL, "variables.hcl", versionStr)
 			varsErr = err
 			if err == nil && varsContent != "" {
 				if vars, err := parsePackVariables(varsContent); err == nil {
@@ -225,7 +251,7 @@ func fetchVersionContent(ctx context.Context, resID uint, versionStr, repoURL, r
 	if err := g.Wait(); err != nil {
 		// Primary content failed
 		duration := time.Since(startTime)
-		log.Error("version_fetch.failed",
+		log.Log(ctx, failureLevel(err), "version_fetch.failed",
 			logger.Err(err),
 			slog.Float64("duration", float64(duration)/float64(time.Millisecond)))
 

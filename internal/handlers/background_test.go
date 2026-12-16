@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 )
 
@@ -69,6 +70,21 @@ func TestIsPermanentError(t *testing.T) {
 		{
 			name:     "status 500 - transient",
 			err:      errors.New("status 500 internal server error"),
+			expected: false,
+		},
+		{
+			name:     "file missing at every ref - permanent",
+			err:      fmt.Errorf("failed to fetch job file: %w", &fileNotFoundError{file: "a.nomad.hcl", refs: []string{"main"}}),
+			expected: true,
+		},
+		{
+			name:     "unsupported host - permanent",
+			err:      fmt.Errorf("wrapped: %w", errUnsupportedHost),
+			expected: true,
+		},
+		{
+			name:     "unexpected status 503 - transient",
+			err:      errors.New("unexpected response status 503"),
 			expected: false,
 		},
 	}
