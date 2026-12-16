@@ -54,9 +54,7 @@
         <dd class="mt-1 text-sm text-gray-900 sm:mt-0">
             <div id="readme-container" class="prose dark:prose-invert max-w-none bg-gray-50 dark:bg-gray-900/50 p-6 rounded-lg border border-gray-200 dark:border-gray-700 min-h-[200px]">
                 {{if .Version.Readme}}
-                    <div id="readme-content" _="on load call renderMarkdown(my.textContent) then set my.innerHTML to it then call hljs.highlightAll()">
-                        {{.Version.Readme}}
-                    </div>
+                    <div id="readme-content" _="on load call renderMarkdown(my.textContent) then set my.innerHTML to it then call hljs.highlightAll()">{{.Version.Readme}}</div>
                 {{else}}
                     <p class="text-gray-400 italic">No README available for this version.</p>
                     {{if .Resource.RepositoryURL}}
