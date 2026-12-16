@@ -2,10 +2,12 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -124,13 +126,45 @@ func readLimited(r io.Reader) (string, error) {
 	return string(body), nil
 }
 
+// errUnsupportedHost is returned for a repository that is on neither
+// github.com nor gitlab.com.
+var errUnsupportedHost = errors.New("unsupported repository host: only github.com and gitlab.com are supported")
+
+// fileNotFoundError reports a file that is missing at every ref tried.
+type fileNotFoundError struct {
+	file string
+	refs []string
+}
+
+func (e *fileNotFoundError) Error() string {
+	return fmt.Sprintf("%s not found in the repository (tried %s)", e.file, strings.Join(e.refs, ", "))
+}
+
+// fileGetter is the part of *http.Client that fetchFirst uses.
+type fileGetter interface {
+	Get(url string) (*http.Response, error)
+}
+
+// downloadFile fetches fileName from the main or master branch.
 func downloadFile(repoURL string, fileName string) (string, error) {
+	return downloadFileAt(repoURL, fileName, "")
+}
+
+// downloadFileAt fetches fileName from a GitHub or GitLab repository. A usable
+// ref (a version tag) is tried first, then the main and master branches.
+func downloadFileAt(repoURL, fileName, ref string) (string, error) {
 	if repoURL == "" || fileName == "" {
 		return "", nil
 	}
 
 	repoURL = strings.TrimSuffix(repoURL, ".git")
 	repoURL = strings.TrimSuffix(repoURL, "/")
+
+	refs := candidateRefs(ref)
+	urls, err := rawFileURLs(repoURL, fileName, refs)
+	if err != nil {
+		return "", err
+	}
 
 	// Create SSRF-protected client
 	cfg := security.SSRFConfig{
@@ -143,54 +177,103 @@ func downloadFile(repoURL string, fileName string) (string, error) {
 		return "", fmt.Errorf("failed to create protected client: %w", err)
 	}
 
-	// GitHub Logic
-	if strings.Contains(repoURL, "github.com") {
-		baseURL := strings.Replace(repoURL, "github.com", "raw.githubusercontent.com", 1)
-		for _, branch := range []string{"main", "master"} {
-			tempURL := fmt.Sprintf("%s/%s/%s", baseURL, branch, fileName)
-			resp, err := client.Get(tempURL)
-			if err != nil {
-				continue // try next branch
-			}
-			defer resp.Body.Close()
-			if resp.StatusCode == 200 {
-				content, err := readLimited(resp.Body)
-				if err != nil {
-					return "", err
-				}
-				return content, nil
-			}
+	content, found, err := fetchFirst(client, urls)
+	if err != nil {
+		return "", err
+	}
+	if !found {
+		return "", &fileNotFoundError{file: fileName, refs: refs}
+	}
+	return content, nil
+}
+
+// candidateRefs lists the refs to try in order: ref when it is a plausible tag
+// or branch name, then main and master.
+func candidateRefs(ref string) []string {
+	refs := []string{"main", "master"}
+	if ref == "main" || ref == "master" || !validRef(ref) {
+		return refs
+	}
+	return append([]string{ref}, refs...)
+}
+
+// validRef accepts tag and branch names built from letters, digits and . _ / + -.
+// Anything else (including "..", which could step out of the repository path)
+// is skipped, and the fetch falls back to the default branches.
+func validRef(ref string) bool {
+	if ref == "" || len(ref) > 255 || strings.Contains(ref, "..") ||
+		strings.HasPrefix(ref, "/") || strings.HasPrefix(ref, "-") || strings.HasSuffix(ref, "/") {
+		return false
+	}
+	for _, r := range ref {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
+		case strings.ContainsRune("._/+-", r):
+		default:
+			return false
 		}
 	}
+	return true
+}
 
-	// GitLab Logic
-	if strings.Contains(repoURL, "gitlab.com") {
+// rawFileURLs returns the raw-file URL of fileName at each ref.
+func rawFileURLs(repoURL, fileName string, refs []string) ([]string, error) {
+	var urls []string
+	switch {
+	case strings.Contains(repoURL, "github.com"):
+		baseURL := strings.Replace(repoURL, "github.com", "raw.githubusercontent.com", 1)
+		for _, ref := range refs {
+			urls = append(urls, fmt.Sprintf("%s/%s/%s", baseURL, ref, fileName))
+		}
+	case strings.Contains(repoURL, "gitlab.com"):
 		// Extract path: https://gitlab.com/owner/repo -> owner/repo
 		parts := strings.Split(repoURL, "gitlab.com/")
 		if len(parts) < 2 {
-			return "", fmt.Errorf("invalid gitlab url")
+			return nil, fmt.Errorf("invalid gitlab url")
 		}
 		projectPath := strings.ReplaceAll(parts[1], "/", "%2F")
 		fileNameEncoded := strings.ReplaceAll(fileName, "/", "%2F")
+		for _, ref := range refs {
+			urls = append(urls, fmt.Sprintf("https://gitlab.com/api/v4/projects/%s/repository/files/%s/raw?ref=%s",
+				projectPath, fileNameEncoded, url.QueryEscape(ref)))
+		}
+	default:
+		return nil, errUnsupportedHost
+	}
+	return urls, nil
+}
 
-		for _, branch := range []string{"main", "master"} {
-			tempURL := fmt.Sprintf("https://gitlab.com/api/v4/projects/%s/repository/files/%s/raw?ref=%s", projectPath, fileNameEncoded, branch)
-			resp, err := client.Get(tempURL)
+// fetchFirst returns the body of the first URL that answers 200. found is
+// false when every URL answered 404. Any other failure is returned as an error
+// so the caller retries; the error never contains the URL, which may carry
+// credentials.
+func fetchFirst(client fileGetter, urls []string) (content string, found bool, err error) {
+	var transient error
+	for _, u := range urls {
+		resp, getErr := client.Get(u)
+		if getErr != nil {
+			transient = fmt.Errorf("request failed: %w", getErr)
+			continue
+		}
+		switch resp.StatusCode {
+		case http.StatusOK:
+			content, err = readLimited(resp.Body)
+			_ = resp.Body.Close()
 			if err != nil {
-				continue // try next branch
+				return "", false, err
 			}
-			defer resp.Body.Close()
-			if resp.StatusCode == 200 {
-				content, err := readLimited(resp.Body)
-				if err != nil {
-					return "", err
-				}
-				return content, nil
-			}
+			return content, true, nil
+		case http.StatusNotFound:
+			_ = resp.Body.Close()
+		default:
+			_ = resp.Body.Close()
+			transient = fmt.Errorf("unexpected response status %d", resp.StatusCode)
 		}
 	}
-
-	return "", fmt.Errorf("unsupported repository host or file not found")
+	if transient != nil {
+		return "", false, transient
+	}
+	return "", false, nil
 }
 
 type GitLabProject struct {

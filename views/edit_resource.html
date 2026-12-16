@@ -77,6 +77,7 @@
                         <div class="mt-1">
                             <input type="text" name="file_path" id="file_path" value="{{.Resource.FilePath}}" placeholder="e.g., job.nomad.hcl" class="shadow-sm focus:ring-indigo-500 focus:border-indigo-500 block w-full sm:text-sm border-gray-300 dark:border-gray-700 dark:bg-gray-700 dark:text-white rounded-md p-2 border">
                         </div>
+                        <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">Path of the job file in the repository, for example jobs/app.nomad.hcl. If blank, Ramble looks for {{.Resource.Name}}.nomad.hcl. Each version is fetched from its tag, then from main or master.</p>
                     </div>
 
                     <div class="sm:col-span-6">

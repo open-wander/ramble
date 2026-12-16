@@ -24,10 +24,10 @@ import (
 	"rmbl/internal/services/resource"
 )
 
-// failFastRepoURL is neither github.com nor gitlab.com, so downloadFile returns
-// "unsupported repository host or file not found" without touching the
-// network, and isPermanentError ("not found") skips the backoff retries. An
-// empty URL would make the fetch succeed instead.
+// failFastRepoURL is neither github.com nor gitlab.com, so downloadFileAt
+// returns errUnsupportedHost without touching the network, and
+// isPermanentError skips the backoff retries. An empty URL would make the
+// fetch succeed instead.
 const failFastRepoURL = "https://example.invalid/o/r"
 
 // lockedBuffer is a goroutine-safe log sink: fetch goroutines write while the

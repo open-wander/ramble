@@ -330,14 +330,14 @@ func TestStripURLUserinfo(t *testing.T) {
 
 func TestDownloadAndFetch_NeverLogRepoURLUserinfo(t *testing.T) {
 	// example.invalid is not a GitHub or GitLab host, so no network call is made
-	// and the "not found" error is permanent (no backoff sleep).
+	// and the unsupported-host error is permanent (no backoff sleep).
 	for _, repo := range []string{
 		"https://user:SENTINEL_URL_PW@example.invalid/o/r",
 		"https://SENTINEL_URL_TOKEN@example.invalid/o/r",
 	} {
 		t.Run(repo, func(t *testing.T) {
 			buf, _ := captureAllLogs(t)
-			_, err := downloadFileWithRetry(context.Background(), repo, "metadata.hcl")
+			_, err := downloadFileWithRetry(context.Background(), repo, "metadata.hcl", "v1")
 			require.Error(t, err)
 
 			line := requireMsg(t, buf, "download.permanent_error")

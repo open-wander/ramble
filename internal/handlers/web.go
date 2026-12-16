@@ -552,14 +552,7 @@ func FetchReadme(c *fiber.Ctx) error {
 	readme, _ := downloadFile(resource.RepositoryURL, "README.md")
 	var content string
 	if resource.Type == models.ResourceTypeJob {
-		fetchPath := resource.FilePath
-		if fetchPath == "" {
-			fetchPath = resource.Name
-			if !strings.HasSuffix(fetchPath, ".nomad.hcl") {
-				fetchPath = fetchPath + ".nomad.hcl"
-			}
-		}
-		content, _ = downloadFile(resource.RepositoryURL, fetchPath)
+		content, _ = downloadFile(resource.RepositoryURL, jobFilePath(resource.Name, resource.FilePath))
 	} else if resource.Type == models.ResourceTypePack {
 		content, _ = downloadFile(resource.RepositoryURL, "metadata.hcl")
 	}

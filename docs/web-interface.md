@@ -72,7 +72,7 @@ my_pack/
 
 A job is a standalone job specification.
 
-**Job File** (Required) - A valid Wander or Nomad job file ending in `.nomad` or `.nomad.hcl`
+**Job File** (Required) - A valid Wander or Nomad job file ending in `.nomad` or `.nomad.hcl`. Set **Job File Path** to its path in the repository, for example `jobs/app.nomad.hcl`. If the path is blank, Ramble looks for `<name>.nomad.hcl` at the top of the repository, where `<name>` is the job's name in Ramble.
 
 **`README.md`** (Recommended) - Documentation for your job
 
@@ -88,7 +88,7 @@ git tag v1.0.0
 git push origin v1.0.0
 ```
 
-The registry will create a version entry and fetch the README and content for that tag.
+The registry will create a version entry and fetch the README and content for that tag. A file missing at the tag is fetched from the `main` or `master` branch instead.
 
 ### Automatic Updates with Webhooks
 
