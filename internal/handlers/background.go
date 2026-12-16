@@ -161,6 +161,13 @@ var fetchVersionHook func()
 // ctx carries the logger of the request that triggered the fetch (see
 // detachedLogCtx); with none, the global logger is used.
 func fetchVersionContent(ctx context.Context, resID uint, versionStr, repoURL, resType, resName, filePath string) {
+	fetchVersion(ctx, resID, versionStr, repoURL, resType, resName, filePath, descriptionFillEmpty)
+}
+
+// fetchVersion is fetchVersionContent with the description mode chosen by the
+// caller: a webhook's new tag replaces the description, everything else only
+// fills an empty one.
+func fetchVersion(ctx context.Context, resID uint, versionStr, repoURL, resType, resName, filePath string, descMode descriptionMode) {
 	log := logger.FromContextOr(ctx, logger.Log).With(
 		slog.String("operation", "version_fetch"),
 		slog.Uint64("resource_id", uint64(resID)),
@@ -248,7 +255,15 @@ func fetchVersionContent(ctx context.Context, resID uint, versionStr, repoURL, r
 	}
 
 	// Wait for all downloads to complete
-	if err := g.Wait(); err != nil {
+	waitErr := g.Wait()
+
+	var packMetadata string
+	if resType == string(models.ResourceTypePack) {
+		packMetadata = content
+	}
+	syncDescription(ctx, log, resID, resType, packMetadata, repoURL, descMode)
+
+	if err := waitErr; err != nil {
 		// Primary content failed
 		duration := time.Since(startTime)
 		log.Log(ctx, failureLevel(err), "version_fetch.failed",

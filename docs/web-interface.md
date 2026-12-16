@@ -90,6 +90,10 @@ git push origin v1.0.0
 
 The registry will create a version entry and fetch the README and content for that tag. A file missing at the tag is fetched from the `main` or `master` branch instead.
 
+### Description
+
+When a resource has no description, Ramble fills it in at the next fetch: from `metadata.hcl` for a pack, otherwise from the GitHub or GitLab repository's description. A new tag delivered by a webhook replaces the description with the repository's current one, so a release brings the description up to date. Other fetches never change a description that is already set. A repository without a description never clears one.
+
 ### Automatic Updates with Webhooks
 
 To automatically update when you push new tags:

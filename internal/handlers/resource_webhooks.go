@@ -291,7 +291,7 @@ func HandleWebhook(c *fiber.Ctx) error {
 			webhookLog.Info("webhook.version_received", slog.String("version", newVersion))
 
 			// Background Fetch for the NEW version with error propagation to webhook status
-			go finishWebhookFetch(detachedLogCtx(c), webhookLog, resource.ID, newVersion, resource.RepositoryURL, string(resource.Type), resource.Name, resource.FilePath)
+			go finishWebhookFetch(detachedLogCtx(c), webhookLog, resource.ID, newVersion, resource.RepositoryURL, string(resource.Type), resource.Name, resource.FilePath, descriptionReplace)
 
 			return c.SendStatus(200)
 		}
@@ -304,15 +304,15 @@ func HandleWebhook(c *fiber.Ctx) error {
 		webhookLog.Info("webhook.latest_version_refresh", slog.String("version", latest.Version))
 
 		// Background Fetch for refresh with error propagation to webhook status
-		go finishWebhookFetch(detachedLogCtx(c), webhookLog, resource.ID, latest.Version, resource.RepositoryURL, string(resource.Type), resource.Name, resource.FilePath)
+		go finishWebhookFetch(detachedLogCtx(c), webhookLog, resource.ID, latest.Version, resource.RepositoryURL, string(resource.Type), resource.Name, resource.FilePath, descriptionFillEmpty)
 	}
 
 	return c.SendStatus(200)
 }
 
 // finishWebhookFetch runs the version fetch for a webhook, then records a failed fetch on the resource's webhook status.
-func finishWebhookFetch(ctx context.Context, log *slog.Logger, resID uint, vStr, repoURL, resType, resName, filePath string) {
-	fetchVersionContent(ctx, resID, vStr, repoURL, resType, resName, filePath)
+func finishWebhookFetch(ctx context.Context, log *slog.Logger, resID uint, vStr, repoURL, resType, resName, filePath string, descMode descriptionMode) {
+	fetchVersion(ctx, resID, vStr, repoURL, resType, resName, filePath, descMode)
 
 	// Check if the fetch failed and update webhook error status
 	var version models.ResourceVersion
