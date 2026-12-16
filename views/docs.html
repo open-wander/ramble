@@ -60,9 +60,7 @@
                 <div class="px-4 py-5 sm:p-6">
                     <div id="docs-content" class="prose dark:prose-invert max-w-none">
                         {{if .DocsContent}}
-                            <div _="on load call renderMarkdown(my.textContent) then set my.innerHTML to it then call hljs.highlightAll()">
-                                {{.DocsContent}}
-                            </div>
+                            <div _="on load call renderMarkdown(my.textContent) then set my.innerHTML to it then call hljs.highlightAll()">{{.DocsContent}}</div>
                         {{else}}
                             <p class="text-red-500">Documentation content could not be loaded.</p>
                         {{end}}
