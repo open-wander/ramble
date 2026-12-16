@@ -61,7 +61,7 @@ curl -X POST https://ramble.openwander.org/v1/resources \
   }'
 ```
 
-`name`, `type` (`pack` or `job`), `namespace`, `repository_url` and `version` are required. `namespace` is your own username or the name of an organisation you belong to (case-insensitive). Unknown fields and malformed JSON are rejected with `400 bad_request`. If `license` is empty it is detected from the repository's `LICENSE` file.
+`name`, `type` (`pack` or `job`), `namespace`, `repository_url` and `version` are required. `namespace` is your own username or the name of an organisation you belong to (case-insensitive). Unknown fields and malformed JSON are rejected with `400 bad_request`. If `license` is empty it is detected from the repository's `LICENSE` file. If `description` is empty it is filled in when the version is fetched, from `metadata.hcl` for a pack or from the repository's description.
 
 The response is `201` with the new resource:
 

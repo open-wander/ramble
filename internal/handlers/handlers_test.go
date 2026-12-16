@@ -22,6 +22,10 @@ func TestMain(m *testing.M) {
 	// Initialize resource service
 	resourcesvc.Init(db)
 
+	// Tests never call the GitHub or GitLab API for a description; tests of
+	// the description sync replace this stub.
+	repoDescription = func(string) (string, error) { return "", nil }
+
 	// Run tests
 	code := m.Run()
 
