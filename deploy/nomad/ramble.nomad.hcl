@@ -83,7 +83,8 @@ job "ramble" {
           {{ if .sentry_dsn }}SENTRY_DSN={{ .sentry_dsn }}{{ end }}
           BASE_URL=https://ramble.openwander.org
           # The reverse proxy's source range - the only peers allowed to set X-Forwarded-For.
-          TRUSTED_PROXIES=127.0.0.1/8,100.64.0.0/10
+          # 10.0.1.1: the proxy's address on the cluster's private network.
+          TRUSTED_PROXIES=127.0.0.1/8,100.64.0.0/10,10.0.1.1
           DATABASE_URL=host={{ .db_host }} user=ramble password={{ .db_password }} dbname=rambledb port=5432 sslmode=disable
           SESSION_SECRET={{ .session_secret }}
           TOKEN_ENCRYPTION_KEY={{ .token_encryption_key }}
