@@ -1,9 +1,14 @@
 package email
 
 import (
+	"bytes"
 	"errors"
+	"io"
+	"net/mail"
+	"net/textproto"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestValidateEmail_ErrorOmitsAddress(t *testing.T) {
@@ -149,61 +154,70 @@ func TestSendEmailWithTLS_ConnectionError(t *testing.T) {
 	}
 }
 
-func TestEmailMessageFormat_Reset(t *testing.T) {
-	// This test verifies the message format logic without actually sending email
-	toEmail := "test@example.com"
-	resetLink := "https://example.com/reset?token=abc123"
-
-	// Simulate the message format from SendResetEmail
-	msg := []byte("To: " + toEmail + "\r\n" +
-		"Subject: RMBL Password Reset\r\n" +
-		"\r\n" +
-		"You requested a password reset. Click the link below to reset your password:\r\n" +
-		"\r\n" +
-		resetLink + "\r\n")
-
-	msgStr := string(msg)
-
-	// Verify headers
-	if !contains(msgStr, "To: test@example.com") {
-		t.Error("Message should contain To header")
+func TestComposeMessage_Headers(t *testing.T) {
+	now := time.Date(2026, 12, 17, 16, 39, 24, 0, time.UTC)
+	msg, err := composeMessage("no-reply@openwander.example", "test@example.com", "RMBL Password Reset", "link\r\n", now)
+	if err != nil {
+		t.Fatalf("composeMessage: %v", err)
 	}
-	if !contains(msgStr, "Subject: RMBL Password Reset") {
-		t.Error("Message should contain Subject header")
+	parsed, err := mail.ReadMessage(bytes.NewReader(msg))
+	if err != nil {
+		t.Fatalf("message does not parse: %v", err)
 	}
-	if !contains(msgStr, resetLink) {
-		t.Error("Message should contain reset link")
+	h := parsed.Header
+	tests := []struct {
+		header string
+		want   string
+	}{
+		{"From", "no-reply@openwander.example"},
+		{"To", "test@example.com"},
+		{"Subject", "RMBL Password Reset"},
+		{"Date", "Thu, 17 Dec 2026 16:39:24 +0000"},
+		{"MIME-Version", "1.0"},
+		{"Content-Type", "text/plain; charset=UTF-8"},
+	}
+	for _, tt := range tests {
+		if got := h[textproto.CanonicalMIMEHeaderKey(tt.header)]; len(got) != 1 || got[0] != tt.want {
+			t.Errorf("%s = %q, want exactly [%q]", tt.header, got, tt.want)
+		}
+	}
+	if _, err := h.Date(); err != nil {
+		t.Errorf("Date does not parse: %v", err)
+	}
+	id := h.Get("Message-ID")
+	if !strings.HasPrefix(id, "<") || !strings.HasSuffix(id, "@openwander.example>") {
+		t.Errorf("Message-ID = %q, want <...@openwander.example>", id)
+	}
+	body, _ := io.ReadAll(parsed.Body)
+	if string(body) != "link\r\n" {
+		t.Errorf("body = %q", body)
 	}
 }
 
-func TestEmailMessageFormat_Verification(t *testing.T) {
-	toEmail := "test@example.com"
-	verificationLink := "https://example.com/verify?token=xyz789"
-
-	// Simulate the message format from SendVerificationEmail
-	msg := []byte("To: " + toEmail + "\r\n" +
-		"Subject: Verify Your RMBL Email Address\r\n" +
-		"\r\n" +
-		"Welcome to RMBL! Please verify your email address by clicking the link below:\r\n" +
-		"\r\n" +
-		verificationLink + "\r\n" +
-		"\r\n" +
-		"This link will expire in 24 hours.\r\n")
-
-	msgStr := string(msg)
-
-	// Verify headers
-	if !contains(msgStr, "To: test@example.com") {
-		t.Error("Message should contain To header")
+func TestComposeMessage_UniqueMessageID(t *testing.T) {
+	a, _ := composeMessage("a@example.org", "b@example.org", "s", "x", time.Now())
+	b, _ := composeMessage("a@example.org", "b@example.org", "s", "x", time.Now())
+	ma, _ := mail.ReadMessage(bytes.NewReader(a))
+	mb, _ := mail.ReadMessage(bytes.NewReader(b))
+	if ma.Header.Get("Message-ID") == mb.Header.Get("Message-ID") {
+		t.Error("two messages got the same Message-ID")
 	}
-	if !contains(msgStr, "Subject: Verify Your RMBL Email Address") {
-		t.Error("Message should contain Subject header")
+}
+
+func TestComposeMessage_RejectsHeaderInjection(t *testing.T) {
+	tests := []struct {
+		name, from, to string
+	}{
+		{"recipient with CRLF", "a@example.org", "b@example.org\r\nBcc: c@example.org"},
+		{"sender with CRLF", "a@example.org\r\nBcc: c@example.org", "b@example.org"},
+		{"empty recipient", "a@example.org", ""},
 	}
-	if !contains(msgStr, verificationLink) {
-		t.Error("Message should contain verification link")
-	}
-	if !contains(msgStr, "expire in 24 hours") {
-		t.Error("Message should mention expiration")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if _, err := composeMessage(tt.from, tt.to, "s", "x", time.Now()); err == nil {
+				t.Error("composeMessage accepted an unsafe address")
+			}
+		})
 	}
 }
 

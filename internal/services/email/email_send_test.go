@@ -26,9 +26,10 @@ type fakeSMTP struct {
 	cert   tls.Certificate
 	failAt string
 	reply  string
+	data   chan []string // every accepted message, one entry per DATA
 }
 
-func newFakeSMTP(t *testing.T, failAt, reply string) {
+func newFakeSMTP(t *testing.T, failAt, reply string) *fakeSMTP {
 	t.Helper()
 
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -71,6 +72,7 @@ func newFakeSMTP(t *testing.T, failAt, reply string) {
 		cert:   tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key},
 		failAt: failAt,
 		reply:  reply,
+		data:   make(chan []string, 8),
 	}
 	go func() {
 		for {
@@ -88,6 +90,7 @@ func newFakeSMTP(t *testing.T, failAt, reply string) {
 	t.Setenv("SMTP_USER", "mailer")
 	t.Setenv("SMTP_PASSWORD", "hunter2")
 	t.Setenv("FROM_ADDRESS", "noreply@ramble.example.org")
+	return s
 }
 
 func angleArg(line string) string {
@@ -163,6 +166,7 @@ func (s *fakeSMTP) serve(raw net.Conn) {
 			if fail("DATA", to, link) {
 				return
 			}
+			s.data <- lines
 			_ = tc.PrintfLine("250 2.0.0 queued")
 		case strings.HasPrefix(cmd, "QUIT"):
 			_ = tc.PrintfLine("221 bye")
@@ -275,13 +279,40 @@ func TestSend_ErrorsRedactAddressesAndLink(t *testing.T) {
 }
 
 // TestSend_FakeServerSuccess proves the fake drives the real send path end to end.
+// It also checks the headers the server received: a server such as Bongo
+// rejects a message without exactly one From header.
 func TestSend_FakeServerSuccess(t *testing.T) {
-	newFakeSMTP(t, "", "")
-	if err := SendResetEmail("alice@example.com", "https://ramble.example.org/reset?token=t"); err != nil {
-		t.Fatalf("reset: %v", err)
+	srv := newFakeSMTP(t, "", "")
+	sends := []struct {
+		name string
+		send func() error
+	}{
+		{"reset", func() error {
+			return SendResetEmail("alice@example.com", "https://ramble.example.org/reset?token=t")
+		}},
+		{"verification", func() error {
+			return SendVerificationEmail("alice@example.com", "https://ramble.example.org/verify?token=t")
+		}},
 	}
-	if err := SendVerificationEmail("alice@example.com", "https://ramble.example.org/verify?token=t"); err != nil {
-		t.Fatalf("verification: %v", err)
+	for _, tt := range sends {
+		if err := tt.send(); err != nil {
+			t.Fatalf("%s: %v", tt.name, err)
+		}
+		lines := <-srv.data
+		counts := map[string]int{}
+		for _, l := range lines {
+			if l == "" {
+				break // end of the header block
+			}
+			if name, _, ok := strings.Cut(l, ":"); ok {
+				counts[name]++
+			}
+		}
+		for _, h := range []string{"From", "To", "Subject", "Date", "Message-ID"} {
+			if counts[h] != 1 {
+				t.Errorf("%s: %d %s headers, want 1", tt.name, counts[h], h)
+			}
+		}
 	}
 }
 
