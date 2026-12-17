@@ -23,15 +23,19 @@ if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   exit 1
 fi
 
-if ! security find-identity -v -p codesigning |
-  grep -Fq "\"$identity\""; then
+if ! grep -Fq "\"$identity\"" < <(security find-identity -v -p codesigning); then
   echo "error: Developer ID identity is unavailable: $identity" >&2
   exit 1
 fi
 
-xcrun notarytool history \
+if ! xcrun notarytool history \
   --keychain-profile "$profile" \
-  --output-format json >/dev/null
+  --output-format json >/dev/null; then
+  echo "error: the notary profile '$profile' cannot reach Apple's notary service." >&2
+  echo "Unlock the login keychain, or store the profile again with" >&2
+  echo "  xcrun notarytool store-credentials $profile --team-id <team ID> --apple-id <Apple ID>" >&2
+  exit 1
+fi
 
 if [[ -z "${GITHUB_TOKEN:-}" ]]; then
   GITHUB_TOKEN="$(gh auth token)"

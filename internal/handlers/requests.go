@@ -206,6 +206,13 @@ func PostNewRequest(c *fiber.Ctx) error {
 }
 
 // createGitHubIssueForRequest creates a GitHub issue for the request
+// requestIssueBody is the body of the GitHub issue opened for a request. Its
+// footer is how the issue sync recognises issues Ramble created itself.
+func requestIssueBody(username, description string) string {
+	return fmt.Sprintf("**Submitted by:** %s\n\n%s\n\n---\n*This request was automatically created from [RMBL](https://ramble.openwander.org)*",
+		username, description)
+}
+
 func createGitHubIssueForRequest(db *gorm.DB, requestID uint) {
 	// Get token from environment variable (like other GitHub/GitLab secrets)
 	token := os.Getenv("GITHUB_REQUESTS_TOKEN")
@@ -248,9 +255,8 @@ func createGitHubIssueForRequest(db *gorm.DB, requestID uint) {
 	}
 
 	issue := github.IssueRequest{
-		Title: fmt.Sprintf("[%s Request] %s", strings.ToUpper(string(request.Type)), request.Title),
-		Body: fmt.Sprintf("**Submitted by:** %s\n\n%s\n\n---\n*This request was automatically created from [RMBL](https://rmbl.dev)*",
-			request.User.Username, request.Description),
+		Title:  fmt.Sprintf("[%s Request] %s", strings.ToUpper(string(request.Type)), request.Title),
+		Body:   requestIssueBody(request.User.Username, request.Description),
 		Labels: []string{typeLabel},
 	}
 

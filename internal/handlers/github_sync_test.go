@@ -277,7 +277,7 @@ func TestHandleNewIssue_SkipsAppCreated(t *testing.T) {
 	issue := IssuePayload{
 		Number:  999,
 		Title:   "Test Issue",
-		Body:    "This was automatically created from [RMBL](https://rmbl.dev)",
+		Body:    requestIssueBody("someone", "Please add a pack"),
 		State:   "open",
 		HTMLURL: "https://github.com/owner/repo/issues/999",
 		Labels:  []LabelPayload{{Name: "pack-request"}},

@@ -104,7 +104,7 @@ func GetAvatar(c *fiber.Ctx) error {
 			avatarFailures.Delete(user.ID)
 			cached = models.Avatar{UserID: user.ID, ContentType: ctype, Data: data, FetchedAt: time.Now()}
 			if err := storeAvatar(reqDB(c), cached, user.AvatarURL); err != nil {
-				logger.Log.Debug("avatar.store_failed", "user_id", user.ID, logger.Err(err))
+				logger.Log.Warn("avatar.store_failed", "user_id", user.ID, logger.Err(err))
 			}
 			haveCopy = true
 		}
