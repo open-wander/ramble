@@ -24,7 +24,7 @@ Settings > Environments. These are not exported as files.
 | Environment | Used by | Protection | Secrets |
 |-------------|---------|------------|---------|
 | `release-approval` | `release.yml`: bump-version | required reviewers (admins); deployment branches: `main` only | none. This is the one approval per release; every later job depends on it |
-| `release` | `release.yml`: deploy, release, notify-provider | no reviewers; deployment branches: `main` only | `NOMAD_ADDR`, `NOMAD_TOKEN`, `NOMAD_DATACENTER`, `HOMEBREW_TAP_TOKEN`, `RELEASE_APP_PRIVATE_KEY` (environment secrets, not repository secrets) |
+| `release` | `release.yml`: release, notify-provider | no reviewers; deployment branches: `main` only | `HOMEBREW_TAP_TOKEN`, `RELEASE_APP_PRIVATE_KEY` (environment secrets, not repository secrets). No cluster credentials: the workflow does not deploy |
 
 The self-hosted runner belongs in a runner group that allows only
 `open-wander/ramble/.github/workflows/release.yml@refs/heads/main`, so a pull

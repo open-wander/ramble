@@ -29,7 +29,6 @@ Stack: Go (module `rmbl`), Fiber v2, GORM on PostgreSQL, server-rendered `html/t
 | `views` | HTML templates (`layouts`, `partials`, pages) |
 | `public` | Static files; third-party JavaScript and CSS are pinned in `public/assets` |
 | `api-docs` | Generated Swagger and OpenAPI specs |
-| `deploy/nomad` | Nomad job for the public instance |
 | `docs` | User documentation |
 | `prds` | Planning documents and task lists |
 | `scripts` | Local CLI release and macOS signing |
@@ -76,7 +75,7 @@ Local server configuration: `config.example.yml` and `SELF-HOSTING.md`.
 
 ## Releases
 
-1. `gh workflow run release.yml -f bump_type=patch` (or `minor`, `major`). The workflow needs one approval. It tags the release, builds and pushes `ghcr.io/open-wander/ramble:<version>`, scans the image (a finding scored 7.0 or more stops the release before deploy), and deploys `deploy/nomad/ramble.nomad.hcl`. Details: `docs/deployment.md`.
+1. `gh workflow run release.yml -f bump_type=patch` (or `minor`, `major`). The workflow needs one approval. It tags the release, builds and pushes `ghcr.io/open-wander/ramble:<version>`, and scans the image (a finding scored 7.0 or more fails the release). It does not deploy: the operators deploy the public instance by digest from their own repository. Details: `docs/deployment.md`.
 2. On the Mac that holds the Developer ID identity, check out the new tag and run `make release-cli`. It runs GoReleaser through `scripts/release-cli-local.sh`: signed and notarised macOS binaries, Linux and Windows archives, and the Homebrew cask `ramble` in `open-wander/homebrew-tap`. Return to `main` afterwards.
 
 ## Update check
