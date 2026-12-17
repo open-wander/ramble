@@ -1,4 +1,4 @@
-name: Release and Deploy
+name: Release
 
 on:
   workflow_dispatch:
@@ -29,11 +29,14 @@ permissions:
 # One approval per release. bump-version uses the `release-approval`
 # environment (required reviewers, deployment branch `main` only, no secrets);
 # every later job needs it, so rejecting it stops the run. Jobs that read a
-# deployment secret use the `release` environment (deployment branch `main`
-# only, no reviewers), which holds NOMAD_*, HOMEBREW_TAP_TOKEN and
+# release secret use the `release` environment (deployment branch `main`
+# only, no reviewers), which holds HOMEBREW_TAP_TOKEN and
 # RELEASE_APP_PRIVATE_KEY as environment secrets: a repository secret would be
 # readable from any branch a write collaborator pushes, and code reaches `main`
 # only through a reviewed pull request.
+# This workflow does not deploy. The public instance is deployed by its
+# operators from their own repository, by the digest this run publishes; no
+# cluster credential is stored here.
 # build-and-push uses only GITHUB_TOKEN; the self-hosted runner itself is
 # protected by its runner group, which allows only this workflow on main.
 jobs:
@@ -150,13 +153,21 @@ jobs:
           subject-digest: ${{ steps.push.outputs.digest }}
           push-to-registry: true
 
-  # The self-hosted runner can reach the Nomad API; the address, token and
-  # datacenter are `release` environment secrets. The job spec in git IS the
-  # deployment: the workflow adds only the image, by digest, as a variable.
-  # Nothing is edited on any server.
-  # Fails the release before deploy when the pushed image has a finding
+      - name: Summary
+        env:
+          VERSION: ${{ needs.bump-version.outputs.new_version_num }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          {
+            echo "### Image"
+            echo
+            echo "\`ghcr.io/${GITHUB_REPOSITORY,,}:${VERSION}@${DIGEST}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # Fails the release when the pushed image has a finding
   # scored 7.0 or more (scripts/scan-image.sh). The image is already in GHCR
-  # by then; a failure here means fixing and releasing again.
+  # by then; a failure here means fixing and releasing again, and the failed
+  # version is not deployed.
   scan-image:
     needs: build-and-push
     runs-on: ubuntu-26.04
@@ -177,55 +188,6 @@ jobs:
 
       - name: Scan the image
         run: make osv-image SCAN_IMAGE=ghcr.io/open-wander/ramble@${{ needs.build-and-push.outputs.digest }}
-
-  deploy:
-    needs: [bump-version, build-and-push, scan-image]
-    environment: release
-    runs-on: [self-hosted, linux, x64]
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.bump-version.outputs.new_version }}
-
-      # Pinned Nomad CLI matching the cluster, verified against HashiCorp's
-      # published checksums. No third-party action in the deploy path.
-      - name: Install nomad
-        env:
-          NOMAD_VERSION: 2.0.6
-        run: |
-          set -euo pipefail
-          cd "$RUNNER_TEMP"
-          curl -sSfO "https://releases.hashicorp.com/nomad/${NOMAD_VERSION}/nomad_${NOMAD_VERSION}_linux_amd64.zip"
-          curl -sSf "https://releases.hashicorp.com/nomad/${NOMAD_VERSION}/nomad_${NOMAD_VERSION}_SHA256SUMS" \
-            | grep " nomad_${NOMAD_VERSION}_linux_amd64.zip\$" | sha256sum -c -
-          unzip -oq "nomad_${NOMAD_VERSION}_linux_amd64.zip" nomad
-          mkdir -p "$HOME/.local/bin" && mv nomad "$HOME/.local/bin/nomad"
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-
-      - name: Deploy
-        env:
-          NOMAD_ADDR: ${{ secrets.NOMAD_ADDR }}
-          NOMAD_TOKEN: ${{ secrets.NOMAD_TOKEN }}
-          NOMAD_DATACENTER: ${{ secrets.NOMAD_DATACENTER }}
-          DIGEST: ${{ needs.build-and-push.outputs.digest }}
-        run: |
-          set -euo pipefail
-          # Deploy by digest: a workflow on any branch can overwrite a GHCR
-          # tag with GITHUB_TOKEN, outside the release environment.
-          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "bad image digest: $DIGEST" >&2; exit 1; }
-          image="ghcr.io/${GITHUB_REPOSITORY,,}@${DIGEST}"
-          echo "deploying $image"
-          nomad job run -var "image=$image" -var "datacenters=[\"${NOMAD_DATACENTER}\"]" deploy/nomad/ramble.nomad.hcl
-
-      - name: Verify
-        run: |
-          sleep 20
-          code=$(curl -s --max-time 15 -o /dev/null -w '%{http_code}' https://ramble.openwander.org/)
-          echo "ramble.openwander.org -> $code"
-          [ "$code" = "200" ] || { echo FAILED; exit 1; }
-          code=$(curl -s --max-time 15 -o /dev/null -w '%{http_code}' https://rmbl.openwander.org/x)
-          echo "rmbl.openwander.org  -> $code (expect 301)"
-          [ "$code" = "301" ] || { echo FAILED; exit 1; }
 
   release:
     needs: [bump-version, build-and-push]
@@ -254,12 +216,12 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
 
-  # Tell the Terraform provider repository about the release, after the deploy
-  # has been verified. Its regenerate workflow fetches api-docs/openapi.yaml at
+  # Tell the Terraform provider repository about the release, once the image
+  # has been built and has passed the scan. Its regenerate workflow fetches api-docs/openapi.yaml at
   # this tag and opens a pull request when the generated client changes. The
   # token comes from a GitHub App and is limited to that one repository.
   notify-provider:
-    needs: [bump-version, deploy]
+    needs: [bump-version, scan-image]
     environment: release
     runs-on: ubuntu-26.04
     permissions: {}

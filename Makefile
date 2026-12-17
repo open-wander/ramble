@@ -150,16 +150,11 @@ docker-build:
 		--build-arg COMMIT=$(COMMIT) \
 		--build-arg BUILD_DATE=$(BUILD_DATE) \
 		-t $(IMAGE_NAME):$(VERSION) -t $(IMAGE_NAME):latest .
-	sed -i '' 's|image = "$(IMAGE_NAME):.*"|image = "$(IMAGE_NAME):$(VERSION)"|' ramble.nomad.hcl
 
 # Docker Push
 docker-push:
 	docker push $(IMAGE_NAME):$(VERSION)
 	docker push $(IMAGE_NAME):latest
-
-# Combined target for convenience
-deploy: docker-build docker-push
-	export NOMAD_ADDR=http://nomad-server:4646 && nomad job run ramble.nomad.hcl
 
 # Set Nomad Variables from config.yml
 nomad-vars:
@@ -203,4 +198,4 @@ release:
 		*) echo "Invalid choice" ;; \
 	esac
 
-.PHONY: govulncheck osv-scan osv-image build run dev migrate test swagger openapi apiclient openapi-check bootstrap update security staticcheck gosec actionlint check-pins docker-build docker-push nomad-vars tailwind-install css-build css-watch deploy release release-patch release-minor release-major release-cli
+.PHONY: govulncheck osv-scan osv-image build run dev migrate test swagger openapi apiclient openapi-check bootstrap update security staticcheck gosec actionlint check-pins docker-build docker-push nomad-vars tailwind-install css-build css-watch release release-patch release-minor release-major release-cli

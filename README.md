@@ -190,12 +190,12 @@ Documentation:
 
 Self-hosting a registry: [Self-Hosting Guide](SELF-HOSTING.md).
 
-The public registry at ramble.openwander.org is released with
-`gh workflow run release.yml -f bump_type=patch`. The workflow tags the release,
-builds the multi-arch image, pushes `ghcr.io/open-wander/ramble:<version>`, scans
-it and runs `deploy/nomad/ramble.nomad.hcl` with the image as a variable. Nothing
-is edited on any server. Details: [docs/deployment.md](docs/deployment.md) and
-[deploy/nomad/README.md](deploy/nomad/README.md).
+Releases run with `gh workflow run release.yml -f bump_type=patch`. The
+workflow tags the release, builds the multi-arch image, pushes
+`ghcr.io/open-wander/ramble:<version>` and scans it. It does not deploy: the
+public registry at ramble.openwander.org is deployed by its operators from
+their own repository, and this repository holds no cluster credentials.
+Details: [docs/deployment.md](docs/deployment.md).
 
 ## License
 
