@@ -51,5 +51,19 @@ if [[ "$status" != "Accepted" ]]; then
   exit 1
 fi
 
-codesign --verify --strict --verbose=2 "$artifact"
-echo "Signed and notarized: $(basename "$artifact")"
+# A bare binary cannot be stapled, so Gatekeeper looks the ticket up online.
+# Check that lookup succeeds before GoReleaser archives and publishes the
+# binary. The ticket can take a short while to appear after acceptance.
+attempts=6
+for ((i = 1; i <= attempts; i++)); do
+  if codesign --verify --strict --check-notarization -R=notarized "$artifact"; then
+    echo "Signed and notarized: $(basename "$artifact")"
+    exit 0
+  fi
+  if ((i < attempts)); then
+    sleep 10
+  fi
+done
+
+echo "error: Gatekeeper does not see a notarization ticket for $(basename "$artifact")" >&2
+exit 1
