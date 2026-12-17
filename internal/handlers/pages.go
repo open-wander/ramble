@@ -73,7 +73,7 @@ func getDocSections() []DocSection {
 				{Path: "cli/job", Title: "Job Commands"},
 				{Path: "cli/registry", Title: "Registry Commands"},
 				{Path: "cli/auth", Title: "Authentication Commands"},
-				{Path: "cli/publish", Title: "Publish and Delete"},
+				{Path: "cli/publish", Title: "Publish, Edit and Delete"},
 				{Path: "cli/cache", Title: "Cache Commands"},
 			},
 		},
@@ -173,7 +173,7 @@ func getPageTitle(page string) string {
 		"cli/job":         "Job Commands",
 		"cli/registry":    "Registry Commands",
 		"cli/auth":        "Authentication Commands",
-		"cli/publish":     "Publish and Delete",
+		"cli/publish":     "Publish, Edit and Delete",
 		"cli/cache":       "Cache Commands",
 		"api":             "API Reference",
 	}

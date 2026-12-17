@@ -42,9 +42,11 @@ ramble job info myuser/postgres@v1.0.0
 ```
 
 **Output includes:**
-- Job name and description
+- Name, namespace and ID
+- Description, licence, repository URL, file path and tags
 - Available versions
-- README content
+
+`--json` prints the same fields as JSON. Change them with `ramble job edit` (see [Publish, Edit and Delete](/docs/cli/publish)).
 
 ## job run
 
@@ -122,11 +124,12 @@ job "example" {
 
 Jobs can use `.nomad` or `.nomad.hcl` file extensions.
 
-## publish and delete
+## publish, edit and delete
 
-`ramble job publish` registers a job from a Git repository or adds a new version, and `ramble job delete NAMESPACE/NAME` removes it. Both need an API token (see [Authentication](/docs/cli/auth)). Details, flags and CI usage are in [Publish and Delete](/docs/cli/publish).
+`ramble job publish` registers a job from a Git repository or adds a new version, `ramble job edit NAMESPACE/NAME` changes its description, licence, tags, repository URL or file path, and `ramble job delete NAMESPACE/NAME` removes it. All three need an API token (see [Authentication](/docs/cli/auth)). Details, flags and CI usage are in [Publish, Edit and Delete](/docs/cli/publish).
 
 ```bash
 ramble job publish --repo https://github.com/alice/repo --version v1.0.0
+ramble job edit alice/name --tags database,sql
 ramble job delete alice/name
 ```

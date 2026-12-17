@@ -20,7 +20,8 @@ var (
 var packInfoCmd = &cobra.Command{
 	Use:   "info <namespace/pack>",
 	Short: "Get detailed information about a pack",
-	Long: `Display detailed information about a specific pack including version history.
+	Long: `Display a pack's ID, description, licence, repository URL, file path, tags and
+version history. Change them with "ramble pack edit".
 
 The pack can be specified as:
   - namespace/packname (e.g., user1/mysql)
@@ -68,18 +69,7 @@ func runPackInfo(cmd *cobra.Command, args []string) error {
 		return enc.Encode(detail)
 	}
 
-	fmt.Printf("Name:        %s\n", pack.Printable(detail.Name))
-	fmt.Printf("Description: %s\n", pack.Printable(detail.Description))
-	fmt.Printf("Versions:    %d\n", len(detail.Versions))
-	fmt.Println()
-
-	if len(detail.Versions) > 0 {
-		fmt.Println("Version History:")
-		for _, v := range detail.Versions {
-			fmt.Printf("  - %s\n", pack.Printable(v.Version))
-		}
-	}
-
+	printResourceInfo(os.Stdout, detail)
 	return nil
 }
 

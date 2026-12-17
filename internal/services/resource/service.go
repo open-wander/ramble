@@ -132,8 +132,9 @@ var _ ResourceServicer = (*ResourceService)(nil)
 
 // ResourceService implements ResourceServicer
 type ResourceService struct {
-	db        *gorm.DB
-	fetchFile FileFetcher
+	db            *gorm.DB
+	fetchFile     FileFetcher
+	lookupLicense LicenseLookup
 }
 
 // NewResourceService creates a new resource service
@@ -144,7 +145,7 @@ func NewResourceService(db *gorm.DB) *ResourceService {
 // WithContext returns a service whose queries and transactions run on ctx, so
 // SQL log lines carry the request logger (and request_id) stored in it.
 func (s *ResourceService) WithContext(ctx context.Context) *ResourceService {
-	return &ResourceService{db: s.db.WithContext(ctx), fetchFile: s.fetchFile}
+	return &ResourceService{db: s.db.WithContext(ctx), fetchFile: s.fetchFile, lookupLicense: s.lookupLicense}
 }
 
 // Package-level service variable for global access

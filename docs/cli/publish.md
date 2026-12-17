@@ -1,6 +1,6 @@
-# Publish and Delete
+# Publish, Edit and Delete
 
-Publish packs and jobs to a registry from the command line, and delete them again. These commands call the authenticated `/v1` API, so they need an API token: run `ramble login` (see [Authentication](/docs/cli/auth)) or set `RAMBLE_TOKEN`. Publishing and deleting need a token with **write** scope. Tokens are only ever sent over https, or plain http to `localhost`, and are never sent to a different host after a redirect.
+Publish packs and jobs to a registry from the command line, change their details, and delete them again. These commands call the authenticated `/v1` API, so they need an API token: run `ramble login` (see [Authentication](/docs/cli/auth)) or set `RAMBLE_TOKEN`. They need a token with **write** scope. Tokens are only ever sent over https, or plain http to `localhost`, and are never sent to a different host after a redirect.
 
 The `pack` and `job` commands are identical apart from the resource type.
 
@@ -32,9 +32,32 @@ The command looks up `NAMESPACE/NAME` first:
 
 `--namespace` defaults to the token's organisation when the token is restricted to one, and to the username of the token owner otherwise. The command prints `Using namespace X` on stderr when it applies the default. Pass `--namespace` to publish under an organisation you belong to with a personal token.
 
+### Licence and description
+
+`publish` sends no licence or description. The registry takes the licence ID GitHub reports for the repository (for example `MPL-2.0`); for other hosts it recognises common licences in the `LICENSE` file and otherwise uses the file's first line. The description is filled from the pack's `metadata.hcl` or from the repository's description when the version is fetched. Change either with `edit`.
+
 ### The webhook secret
 
 The webhook secret is returned by the registry only when the resource is created. The command prints it once, followed by a note, and it cannot be shown again. Store it, then configure it in your Git host's webhook. If you lose it, rotate it in the web interface.
+
+## edit
+
+```bash
+ramble pack edit alice/mysql --tags database,sql
+ramble job edit alice/web --description "Web frontend" --license MPL-2.0
+ramble job edit alice/web --tags ""
+```
+
+| Flag | Description |
+|------|-------------|
+| `--description` | New description; `""` clears it |
+| `--license` | New licence, for example `MPL-2.0`; `""` sets it to `Unknown` |
+| `--tags` | Comma-separated tags; replaces all tags, `""` removes them |
+| `--repo` | New Git repository URL |
+| `--path` | New path inside the repository; `""` clears it |
+| `--registry, -r` | Registry name (default: the default registry) |
+
+Only the flags you pass are changed; pass at least one. Tags are trimmed and lowercased, and must be 2-20 characters of `a-z`, `0-9` and `-`, at most 10. The registry names any tag it rejects. The name, type and namespace cannot be changed. The command checks that the resource's type matches the command and prints the result. `ramble pack info` and `ramble job info` show the current values.
 
 ## delete
 

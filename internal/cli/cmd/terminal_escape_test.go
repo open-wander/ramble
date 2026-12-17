@@ -27,7 +27,12 @@ func escServer(t *testing.T) *httptest.Server {
 		case "/v1/registries":
 			body = map[string]any{"registries": []string{"ns\x1b[2J"}}
 		default:
-			body = map[string]any{"name": "n\x1b[2J", "description": escDesc, "versions": []map[string]string{{"version": "1.0\x1b]0;pwn\x07"}}}
+			body = map[string]any{
+				"id": 19, "name": "n\x1b[2J", "namespace": "ns\a", "description": escDesc,
+				"license": "MPL\x1b[2J", "repository_url": "https://x\a", "file_path": "a\x1b]0;b\x07",
+				"tags":     []string{"t\x1b[1m", "ok"},
+				"versions": []map[string]string{{"version": "1.0\x1b]0;pwn\x07"}},
+			}
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(body)
@@ -113,6 +118,32 @@ func TestInfoJSONKeepsExactString(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(stdout), &got))
 	assert.Equal(t, escDesc, got.Description)
 	assert.NotContains(t, stdout, "\x1b")
+}
+
+func TestInfoShowsResourceFields(t *testing.T) {
+	srv := escServer(t)
+	setupRegistry(t, srv.URL)
+	for _, kind := range []string{"pack", "job"} {
+		t.Run(kind, func(t *testing.T) {
+			stdout := captureStdout(t, func() {
+				_, _, err := runCLI(t, "", kind, "info", "ns/p")
+				require.NoError(t, err)
+			})
+			for _, want := range []string{"ID:          19", "License:     MPL", "Repository:  https://x", "File path:   a", "Tags:        t", ", ok", "Versions:    1"} {
+				assert.Contains(t, stdout, want)
+			}
+		})
+	}
+
+	stdout := captureStdout(t, func() {
+		_, _, err := runCLI(t, "", "job", "info", "ns/p", "--json")
+		require.NoError(t, err)
+	})
+	var got map[string]any
+	require.NoError(t, json.Unmarshal([]byte(stdout), &got))
+	for _, k := range []string{"id", "namespace", "license", "repository_url", "file_path", "tags"} {
+		assert.Contains(t, got, k)
+	}
 }
 
 func TestTruncateRunes(t *testing.T) {

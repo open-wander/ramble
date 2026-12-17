@@ -2643,8 +2643,37 @@ const docTemplate = `{
                 "description": {
                     "type": "string"
                 },
+                "file_path": {
+                    "type": "string",
+                    "example": "jobs/web.nomad.hcl"
+                },
+                "id": {
+                    "type": "integer",
+                    "example": 42
+                },
+                "license": {
+                    "type": "string",
+                    "example": "MIT"
+                },
                 "name": {
                     "type": "string"
+                },
+                "namespace": {
+                    "type": "string"
+                },
+                "repository_url": {
+                    "type": "string",
+                    "example": "https://github.com/alice/jobs"
+                },
+                "tags": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "database",
+                        "sql"
+                    ]
                 },
                 "versions": {
                     "description": "Reuse PackVersion structure",
@@ -2661,11 +2690,25 @@ const docTemplate = `{
                 "description": {
                     "type": "string"
                 },
+                "id": {
+                    "type": "integer",
+                    "example": 42
+                },
                 "name": {
                     "type": "string"
                 },
                 "namespace": {
                     "type": "string"
+                },
+                "tags": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "database",
+                        "sql"
+                    ]
                 }
             }
         },
@@ -2728,8 +2771,37 @@ const docTemplate = `{
                 "description": {
                     "type": "string"
                 },
+                "file_path": {
+                    "type": "string",
+                    "example": "packs/mysql"
+                },
+                "id": {
+                    "type": "integer",
+                    "example": 42
+                },
+                "license": {
+                    "type": "string",
+                    "example": "MIT"
+                },
                 "name": {
                     "type": "string"
+                },
+                "namespace": {
+                    "type": "string"
+                },
+                "repository_url": {
+                    "type": "string",
+                    "example": "https://github.com/alice/packs"
+                },
+                "tags": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "database",
+                        "sql"
+                    ]
                 },
                 "versions": {
                     "type": "array",
@@ -2745,11 +2817,25 @@ const docTemplate = `{
                 "description": {
                     "type": "string"
                 },
+                "id": {
+                    "type": "integer",
+                    "example": 42
+                },
                 "name": {
                     "type": "string"
                 },
                 "namespace": {
                     "type": "string"
+                },
+                "tags": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "database",
+                        "sql"
+                    ]
                 }
             }
         },

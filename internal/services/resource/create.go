@@ -29,10 +29,13 @@ var (
 const (
 	maxVersionLen        = 64
 	maxLicenseLen        = 25
-	unknownLicense       = "Unknown"
+	unknownLicense       = UnknownLicense
 	licenseFileName      = "LICENSE"
 	pgUniqueViolationSQL = "23505"
 )
+
+// UnknownLicense is the licence of a resource whose licence was not found.
+const UnknownLicense = "Unknown"
 
 // FileFetcher downloads fileName from the repository at repoURL. It is
 // injected so the service does not depend on the SSRF-protected HTTP client.
@@ -76,9 +79,58 @@ func validateVersion(v string) error {
 	return nil
 }
 
-// detectLicense derives a short license label from the first line of a
-// LICENSE file body.
-func detectLicense(body string) string {
+// LicenseLookup returns the repository's SPDX licence ID as reported by its
+// host (GitHub), or "" when the host reports none.
+type LicenseLookup func(repoURL string) (string, error)
+
+// WithLicenseLookup returns a copy of the service that asks the repository
+// host for the licence before reading the LICENSE file.
+func (s *ResourceService) WithLicenseLookup(f LicenseLookup) *ResourceService {
+	cp := *s
+	cp.lookupLicense = f
+	return &cp
+}
+
+// knownLicenses maps phrases near the top of a LICENSE file to SPDX IDs. Every
+// phrase of an entry must appear in the first lines, case-insensitively. More
+// specific entries come first (LGPL and AGPL before GPL, GPL 2.1 before 2).
+var knownLicenses = []struct {
+	spdx    string
+	phrases []string
+}{
+	{"MPL-2.0", []string{"mozilla public license", "2.0"}},
+	{"Apache-2.0", []string{"apache license", "version 2.0"}},
+	{"AGPL-3.0", []string{"gnu affero general public license", "version 3"}},
+	{"LGPL-3.0", []string{"gnu lesser general public license", "version 3"}},
+	{"LGPL-2.1", []string{"gnu lesser general public license", "version 2.1"}},
+	{"GPL-3.0", []string{"gnu general public license", "version 3"}},
+	{"GPL-2.0", []string{"gnu general public license", "version 2"}},
+	{"MIT", []string{"mit license"}},
+	{"ISC", []string{"isc license"}},
+	{"Unlicense", []string{"free and unencumbered software released into the public domain"}},
+}
+
+// licenseHeadLines is how many lines of a LICENSE file are searched for a
+// known licence.
+const licenseHeadLines = 5
+
+// DetectLicense derives a licence label from a LICENSE file body: the SPDX ID
+// of a recognised licence, else the first line, cut at 25 characters.
+func DetectLicense(body string) string {
+	lines := strings.SplitN(body, "\n", licenseHeadLines+1)
+	head := strings.ToLower(strings.Join(lines[:min(len(lines), licenseHeadLines)], " "))
+	for _, l := range knownLicenses {
+		matched := true
+		for _, p := range l.phrases {
+			if !strings.Contains(head, p) {
+				matched = false
+				break
+			}
+		}
+		if matched {
+			return l.spdx
+		}
+	}
 	first, _, _ := strings.Cut(body, "\n")
 	license := strings.TrimPrefix(strings.TrimSpace(first), "The ")
 	if len(license) > maxLicenseLen {
@@ -88,6 +140,22 @@ func detectLicense(body string) string {
 		return unknownLicense
 	}
 	return license
+}
+
+// RepositoryLicense is the licence of the repository at repoURL: the host's
+// SPDX ID, else one detected from its LICENSE file, else "Unknown".
+func (s *ResourceService) RepositoryLicense(repoURL string) string {
+	if s.lookupLicense != nil {
+		if id, err := s.lookupLicense(repoURL); err == nil && id != "" && id != "NOASSERTION" {
+			return id
+		}
+	}
+	if s.fetchFile != nil {
+		if body, err := s.fetchFile(repoURL, licenseFileName); err == nil && body != "" {
+			return DetectLicense(body)
+		}
+	}
+	return unknownLicense
 }
 
 // normaliseTags splits a comma-separated tag string into stored tag names:
@@ -238,12 +306,7 @@ func (s *ResourceService) CreateResource(input CreateInput, userID uint, orgID *
 
 	license := input.License
 	if license == "" {
-		license = unknownLicense
-		if s.fetchFile != nil {
-			if body, err := s.fetchFile(input.RepositoryURL, licenseFileName); err == nil && body != "" {
-				license = detectLicense(body)
-			}
-		}
+		license = s.RepositoryLicense(input.RepositoryURL)
 	}
 
 	secret, err := s.GenerateWebhookSecret()

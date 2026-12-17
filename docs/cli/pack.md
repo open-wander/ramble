@@ -40,10 +40,11 @@ ramble pack info myuser/mysql@v1.2.0
 ```
 
 **Output includes:**
-- Pack name and description
+- Name, namespace and ID
+- Description, licence, repository URL, file path and tags
 - Available versions
-- Variable definitions
-- README content
+
+`--json` prints the same fields as JSON. Change them with `ramble pack edit` (see [Publish, Edit and Delete](/docs/cli/publish)).
 
 ## pack render
 
@@ -133,11 +134,12 @@ Pack templates use `[[ ]]` delimiters and support these functions:
 | `toJSON` | Convert to JSON | `[[ var "config" . \| toJSON ]]` |
 | `indent N` | Indent by N spaces | `[[ var "block" . \| indent 2 ]]` |
 
-## publish and delete
+## publish, edit and delete
 
-`ramble pack publish` registers a pack from a Git repository or adds a new version, and `ramble pack delete NAMESPACE/NAME` removes it. Both need an API token (see [Authentication](/docs/cli/auth)). Details, flags and CI usage are in [Publish and Delete](/docs/cli/publish).
+`ramble pack publish` registers a pack from a Git repository or adds a new version, `ramble pack edit NAMESPACE/NAME` changes its description, licence, tags, repository URL or file path, and `ramble pack delete NAMESPACE/NAME` removes it. All three need an API token (see [Authentication](/docs/cli/auth)). Details, flags and CI usage are in [Publish, Edit and Delete](/docs/cli/publish).
 
 ```bash
 ramble pack publish --repo https://github.com/alice/repo --version v1.0.0
+ramble pack edit alice/name --tags database,sql
 ramble pack delete alice/name
 ```

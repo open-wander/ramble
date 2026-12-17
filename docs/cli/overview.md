@@ -95,5 +95,5 @@ What the update service keeps, and for how long: [openwander.org/privacy](https:
 - [Job Commands](/docs/cli/job) - Run and validate job files
 - [Registry Commands](/docs/cli/registry) - Manage registries
 - [Authentication Commands](/docs/cli/auth) - Log in and out of a registry
-- [Publish and Delete](/docs/cli/publish) - Publish packs and jobs, delete them
+- [Publish, Edit and Delete](/docs/cli/publish) - Publish packs and jobs, change their details, delete them
 - [Cache Commands](/docs/cli/cache) - Manage local cache

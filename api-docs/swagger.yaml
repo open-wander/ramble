@@ -169,8 +169,29 @@ definitions:
     properties:
       description:
         type: string
+      file_path:
+        example: jobs/web.nomad.hcl
+        type: string
+      id:
+        example: 42
+        type: integer
+      license:
+        example: MIT
+        type: string
       name:
         type: string
+      namespace:
+        type: string
+      repository_url:
+        example: https://github.com/alice/jobs
+        type: string
+      tags:
+        example:
+        - database
+        - sql
+        items:
+          type: string
+        type: array
       versions:
         description: Reuse PackVersion structure
         items:
@@ -181,10 +202,20 @@ definitions:
     properties:
       description:
         type: string
+      id:
+        example: 42
+        type: integer
       name:
         type: string
       namespace:
         type: string
+      tags:
+        example:
+        - database
+        - sql
+        items:
+          type: string
+        type: array
     type: object
   handlers.OrgMemberResponse:
     properties:
@@ -229,8 +260,29 @@ definitions:
     properties:
       description:
         type: string
+      file_path:
+        example: packs/mysql
+        type: string
+      id:
+        example: 42
+        type: integer
+      license:
+        example: MIT
+        type: string
       name:
         type: string
+      namespace:
+        type: string
+      repository_url:
+        example: https://github.com/alice/packs
+        type: string
+      tags:
+        example:
+        - database
+        - sql
+        items:
+          type: string
+        type: array
       versions:
         items:
           $ref: '#/definitions/handlers.PackVersion'
@@ -240,10 +292,20 @@ definitions:
     properties:
       description:
         type: string
+      id:
+        example: 42
+        type: integer
       name:
         type: string
       namespace:
         type: string
+      tags:
+        example:
+        - database
+        - sql
+        items:
+          type: string
+        type: array
     type: object
   handlers.PackVersion:
     properties:

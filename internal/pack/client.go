@@ -14,9 +14,11 @@ import (
 
 // PackSummary represents a pack in list responses
 type PackSummary struct {
-	Name        string `json:"name"`
-	Namespace   string `json:"namespace"`
-	Description string `json:"description"`
+	ID          int      `json:"id"`
+	Name        string   `json:"name"`
+	Namespace   string   `json:"namespace"`
+	Description string   `json:"description"`
+	Tags        []string `json:"tags"`
 }
 
 // PackVersion represents a version with download URL
@@ -27,9 +29,15 @@ type PackVersion struct {
 
 // PackDetail represents detailed pack information
 type PackDetail struct {
-	Name        string        `json:"name"`
-	Description string        `json:"description"`
-	Versions    []PackVersion `json:"versions"`
+	ID            int           `json:"id"`
+	Name          string        `json:"name"`
+	Namespace     string        `json:"namespace"`
+	Description   string        `json:"description"`
+	RepositoryURL string        `json:"repository_url"`
+	FilePath      string        `json:"file_path"`
+	License       string        `json:"license"`
+	Tags          []string      `json:"tags"`
+	Versions      []PackVersion `json:"versions"`
 }
 
 // RegistryListResponse wraps the registry list API response
@@ -42,19 +50,13 @@ type PackListResponse struct {
 	Packs []PackSummary `json:"packs"`
 }
 
-// JobSummary represents a job in list responses
-type JobSummary struct {
-	Name        string `json:"name"`
-	Namespace   string `json:"namespace"`
-	Description string `json:"description"`
-}
+// JobSummary represents a job in list responses; it has the same shape as a
+// pack's.
+type JobSummary = PackSummary
 
-// JobDetail represents detailed job information
-type JobDetail struct {
-	Name        string        `json:"name"`
-	Description string        `json:"description"`
-	Versions    []PackVersion `json:"versions"`
-}
+// JobDetail represents detailed job information; it has the same shape as a
+// pack's.
+type JobDetail = PackDetail
 
 // JobListResponse wraps the job list API response
 type JobListResponse struct {
