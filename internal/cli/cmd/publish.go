@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -268,6 +269,25 @@ func createResource(cmd *cobra.Command, client *apiclient.ClientWithResponses, k
 	return nil
 }
 
+// lookupResource finds NAMESPACE/NAME and checks that it is a kind, for the
+// commands that change an existing resource.
+func lookupResource(ctx context.Context, client *apiclient.ClientWithResponses, kind, verb, ns, name string) (*apiclient.HandlersResourceResponse, error) {
+	lookup, err := client.GetResourceByNameWithResponse(ctx, ns, name)
+	if err != nil {
+		return nil, err
+	}
+	if lookup.StatusCode() == http.StatusNotFound {
+		return nil, fmt.Errorf("%s %s/%s not found", kind, ns, name)
+	}
+	if lookup.StatusCode() != http.StatusOK || lookup.JSON200 == nil {
+		return nil, apiError(lookup.StatusCode(), lookup.Body)
+	}
+	if err := checkKind(kind, string(lookup.JSON200.Type), verb, ns, name); err != nil {
+		return nil, err
+	}
+	return lookup.JSON200, nil
+}
+
 func checkKind(want, got, verb, namespace, name string) error {
 	if got == want {
 		return nil
@@ -315,18 +335,8 @@ func runDelete(cmd *cobra.Command, kind, arg string, yes bool, registry string) 
 	}
 	ctx := cmd.Context()
 
-	lookup, err := client.GetResourceByNameWithResponse(ctx, ns, name)
+	r, err := lookupResource(ctx, client, kind, "delete", ns, name)
 	if err != nil {
-		return err
-	}
-	if lookup.StatusCode() == http.StatusNotFound {
-		return fmt.Errorf("%s %s/%s not found", kind, ns, name)
-	}
-	if lookup.StatusCode() != http.StatusOK || lookup.JSON200 == nil {
-		return apiError(lookup.StatusCode(), lookup.Body)
-	}
-	r := lookup.JSON200
-	if err := checkKind(kind, string(r.Type), "delete", ns, name); err != nil {
 		return err
 	}
 

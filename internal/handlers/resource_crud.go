@@ -14,9 +14,25 @@ import (
 )
 
 // resourceService returns the resource service bound to the request context
-// and wired with the SSRF-protected file downloader.
+// and wired with the SSRF-protected file downloader and the repository licence
+// lookup.
 func resourceService(c *fiber.Ctx) *resource.ResourceService {
-	return resource.Service.WithContext(c.UserContext()).WithFileFetcher(downloadFile)
+	return resource.Service.WithContext(c.UserContext()).
+		WithFileFetcher(downloadFile).
+		WithLicenseLookup(repoLicenseID)
+}
+
+// repoLicenseID returns the SPDX licence ID GitHub reports for a repository,
+// or "" for other hosts. It is a variable so tests can avoid the network.
+var repoLicenseID = func(repoURL string) (string, error) {
+	if !strings.Contains(repoURL, "github.com") {
+		return "", nil
+	}
+	repo, err := fetchGitHubMetadata(repoURL, "")
+	if err != nil {
+		return "", err
+	}
+	return repo.License.SpdxID, nil
 }
 
 func GetNewResource(c *fiber.Ctx) error {

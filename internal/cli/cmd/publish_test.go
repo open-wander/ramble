@@ -26,6 +26,7 @@ type fakeRegistry struct {
 	mu        sync.Mutex
 	existing  *handlers.ResourceResponse // nil: lookup answers 404
 	lookupErr int                        // non-zero: lookup answers this status
+	patchErr  int                        // non-zero: PATCH answers this status
 	versionSt int                        // status for POST versions (default 202)
 	versionMg string
 	username  string
@@ -92,6 +93,27 @@ func (f *fakeRegistry) serve(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 202, handlers.ResourceVersionResponse{Version: "v2.0.0", FetchStatus: "pending"})
 	case r.Method == "DELETE":
 		w.WriteHeader(204)
+	case r.Method == "PATCH" && strings.HasPrefix(r.URL.Path, "/v1/resources/"):
+		if f.patchErr != 0 {
+			apiErr(w, f.patchErr, "invalid_tags", "tag \"A\" must be lowercase")
+			return
+		}
+		res := *f.existing
+		var in struct {
+			Description, License, RepositoryURL, FilePath *string
+			Tags                                          *[]string
+		}
+		_ = json.Unmarshal(b, &in)
+		if in.Description != nil {
+			res.Description = *in.Description
+		}
+		if in.License != nil {
+			res.License = *in.License
+		}
+		if in.Tags != nil {
+			res.Tags = *in.Tags
+		}
+		writeJSON(w, 200, res)
 	default:
 		w.WriteHeader(404)
 	}

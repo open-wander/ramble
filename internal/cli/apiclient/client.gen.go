@@ -270,7 +270,23 @@ type HandlersCurrentUserResponseTokenScope string
 // HandlersJobDetail defines model for handlers.JobDetail.
 type HandlersJobDetail struct {
 	Description *string `json:"description,omitempty"`
-	Name        *string `json:"name,omitempty"`
+
+	// FilePath Example: jobs/web.nomad.hcl
+	FilePath *string `json:"file_path,omitempty"`
+
+	// Id Example: 42
+	Id *int `json:"id,omitempty"`
+
+	// License Example: MIT
+	License   *string `json:"license,omitempty"`
+	Name      *string `json:"name,omitempty"`
+	Namespace *string `json:"namespace,omitempty"`
+
+	// RepositoryUrl Example: https://github.com/alice/jobs
+	RepositoryUrl *string `json:"repository_url,omitempty"`
+
+	// Tags Example: ["database","sql"]
+	Tags *[]string `json:"tags,omitempty"`
 
 	// Versions Reuse PackVersion structure
 	Versions *[]HandlersPackVersion `json:"versions,omitempty"`
@@ -279,8 +295,14 @@ type HandlersJobDetail struct {
 // HandlersJobSummary defines model for handlers.JobSummary.
 type HandlersJobSummary struct {
 	Description *string `json:"description,omitempty"`
-	Name        *string `json:"name,omitempty"`
-	Namespace   *string `json:"namespace,omitempty"`
+
+	// Id Example: 42
+	Id        *int    `json:"id,omitempty"`
+	Name      *string `json:"name,omitempty"`
+	Namespace *string `json:"namespace,omitempty"`
+
+	// Tags Example: ["database","sql"]
+	Tags *[]string `json:"tags,omitempty"`
 }
 
 // HandlersOrgMemberResponse defines model for handlers.OrgMemberResponse.
@@ -314,16 +336,38 @@ type HandlersOrgResponse struct {
 
 // HandlersPackDetail defines model for handlers.PackDetail.
 type HandlersPackDetail struct {
-	Description *string                `json:"description,omitempty"`
-	Name        *string                `json:"name,omitempty"`
-	Versions    *[]HandlersPackVersion `json:"versions,omitempty"`
+	Description *string `json:"description,omitempty"`
+
+	// FilePath Example: packs/mysql
+	FilePath *string `json:"file_path,omitempty"`
+
+	// Id Example: 42
+	Id *int `json:"id,omitempty"`
+
+	// License Example: MIT
+	License   *string `json:"license,omitempty"`
+	Name      *string `json:"name,omitempty"`
+	Namespace *string `json:"namespace,omitempty"`
+
+	// RepositoryUrl Example: https://github.com/alice/packs
+	RepositoryUrl *string `json:"repository_url,omitempty"`
+
+	// Tags Example: ["database","sql"]
+	Tags     *[]string              `json:"tags,omitempty"`
+	Versions *[]HandlersPackVersion `json:"versions,omitempty"`
 }
 
 // HandlersPackSummary defines model for handlers.PackSummary.
 type HandlersPackSummary struct {
 	Description *string `json:"description,omitempty"`
-	Name        *string `json:"name,omitempty"`
-	Namespace   *string `json:"namespace,omitempty"`
+
+	// Id Example: 42
+	Id        *int    `json:"id,omitempty"`
+	Name      *string `json:"name,omitempty"`
+	Namespace *string `json:"namespace,omitempty"`
+
+	// Tags Example: ["database","sql"]
+	Tags *[]string `json:"tags,omitempty"`
 }
 
 // HandlersPackVersion defines model for handlers.PackVersion.

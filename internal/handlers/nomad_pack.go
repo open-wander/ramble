@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"rmbl/internal/models"
+	"slices"
 	"strings"
 	"time"
 
@@ -13,15 +14,73 @@ import (
 )
 
 type PackSummary struct {
-	Name        string `json:"name"`
-	Namespace   string `json:"namespace"`
-	Description string `json:"description"`
+	ID          uint     `json:"id" example:"42"`
+	Name        string   `json:"name"`
+	Namespace   string   `json:"namespace"`
+	Description string   `json:"description"`
+	Tags        []string `json:"tags" example:"database,sql"`
 }
 
 type PackDetail struct {
-	Name        string        `json:"name"`
-	Description string        `json:"description"`
-	Versions    []PackVersion `json:"versions"`
+	ID            uint          `json:"id" example:"42"`
+	Name          string        `json:"name"`
+	Namespace     string        `json:"namespace"`
+	Description   string        `json:"description"`
+	RepositoryURL string        `json:"repository_url" example:"https://github.com/alice/packs"`
+	FilePath      string        `json:"file_path" example:"packs/mysql"`
+	License       string        `json:"license" example:"MIT"`
+	Tags          []string      `json:"tags" example:"database,sql"`
+	Versions      []PackVersion `json:"versions"`
+}
+
+// resourceTagNames returns the names of tags, sorted, never nil.
+func resourceTagNames(tags []models.Tag) []string {
+	out := make([]string, 0, len(tags))
+	for _, t := range tags {
+		out = append(out, t.Name)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// packSummary builds the list view of r. r needs User, Organization and Tags
+// loaded.
+func packSummary(r models.NomadResource) PackSummary {
+	return PackSummary{
+		ID:          r.ID,
+		Name:        r.Name,
+		Namespace:   getResourceNamespace(r),
+		Description: r.Description,
+		Tags:        resourceTagNames(r.Tags),
+	}
+}
+
+// packDetail builds the detail view of r. r needs User, Organization, Tags and
+// Versions loaded.
+func packDetail(r models.NomadResource) PackDetail {
+	versions := make([]PackVersion, len(r.Versions))
+	for i, v := range r.Versions {
+		versions[i] = PackVersion{
+			Version: v.Version,
+			URL:     getDownloadURL(r.RepositoryURL, v.Version),
+		}
+	}
+	return PackDetail{
+		ID:            r.ID,
+		Name:          r.Name,
+		Namespace:     getResourceNamespace(r),
+		Description:   r.Description,
+		RepositoryURL: r.RepositoryURL,
+		FilePath:      r.FilePath,
+		License:       r.License,
+		Tags:          resourceTagNames(r.Tags),
+		Versions:      versions,
+	}
+}
+
+// listPreloads loads what packSummary and packDetail need, apart from Versions.
+func listPreloads(q *gorm.DB) *gorm.DB {
+	return q.Preload("User").Preload("Organization").Preload("Tags")
 }
 
 type PackVersion struct {
@@ -63,7 +122,7 @@ func ListPacksAPI(c *fiber.Ctx) error {
 	}
 
 	var resources []models.NomadResource
-	dbQuery := reqDB(c).Where("type = ?", models.ResourceTypePack)
+	dbQuery := listPreloads(reqDB(c)).Where("type = ?", models.ResourceTypePack)
 	if orgID != nil {
 		dbQuery = dbQuery.Where("organization_id = ?", *orgID)
 	} else {
@@ -76,10 +135,7 @@ func ListPacksAPI(c *fiber.Ctx) error {
 
 	summaries := make([]PackSummary, len(resources))
 	for i, r := range resources {
-		summaries[i] = PackSummary{
-			Name:        r.Name,
-			Description: r.Description,
-		}
+		summaries[i] = packSummary(r)
 	}
 
 	return c.JSON(fiber.Map{"packs": summaries})
@@ -96,17 +152,13 @@ func ListPacksAPI(c *fiber.Ctx) error {
 // @Router /v1/packs [get]
 func ListAllPacksAPI(c *fiber.Ctx) error {
 	var resources []models.NomadResource
-	if err := reqDB(c).Preload("User").Preload("Organization").Where("type = ?", models.ResourceTypePack).Find(&resources).Error; err != nil {
+	if err := listPreloads(reqDB(c)).Where("type = ?", models.ResourceTypePack).Find(&resources).Error; err != nil {
 		return APIError(c, fiber.StatusInternalServerError, codeInternal, "internal error")
 	}
 
 	summaries := make([]PackSummary, len(resources))
 	for i, r := range resources {
-		summaries[i] = PackSummary{
-			Name:        r.Name,
-			Namespace:   getResourceNamespace(r),
-			Description: r.Description,
-		}
+		summaries[i] = packSummary(r)
 	}
 
 	return c.JSON(fiber.Map{"packs": summaries})
@@ -159,7 +211,7 @@ func GetPackAPI(c *fiber.Ctx) error {
 	}
 
 	var resource models.NomadResource
-	dbQuery := reqDB(c).Preload("Versions").Where("type = ?", models.ResourceTypePack).Where(iEq("name"), packname)
+	dbQuery := listPreloads(reqDB(c)).Preload("Versions").Where("type = ?", models.ResourceTypePack).Where(iEq("name"), packname)
 	if orgID != nil {
 		dbQuery = dbQuery.Where("organization_id = ?", *orgID)
 	} else {
@@ -173,19 +225,7 @@ func GetPackAPI(c *fiber.Ctx) error {
 		return APIError(c, fiber.StatusNotFound, codeNotFound, "pack not found")
 	}
 
-	versions := make([]PackVersion, len(resource.Versions))
-	for i, v := range resource.Versions {
-		versions[i] = PackVersion{
-			Version: v.Version,
-			URL:     getDownloadURL(resource.RepositoryURL, v.Version),
-		}
-	}
-
-	return c.JSON(PackDetail{
-		Name:        resource.Name,
-		Description: resource.Description,
-		Versions:    versions,
-	})
+	return c.JSON(packDetail(resource))
 }
 
 // GetRegistries godoc
@@ -309,7 +349,7 @@ func SearchPacksAPI(c *fiber.Ctx) error {
 
 	var resources []models.NomadResource
 	searchParam := "%" + escapeLikeString(query) + "%"
-	err := reqDB(c).Preload("User").Preload("Organization").
+	err := listPreloads(reqDB(c)).
 		Where("type = ? AND (name ILIKE ? ESCAPE '\\' OR description ILIKE ? ESCAPE '\\')", models.ResourceTypePack, searchParam, searchParam).
 		Limit(20).Find(&resources).Error
 
@@ -319,11 +359,7 @@ func SearchPacksAPI(c *fiber.Ctx) error {
 
 	summaries := make([]PackSummary, len(resources))
 	for i, r := range resources {
-		summaries[i] = PackSummary{
-			Name:        r.Name,
-			Namespace:   getResourceNamespace(r),
-			Description: r.Description,
-		}
+		summaries[i] = packSummary(r)
 	}
 
 	return c.JSON(fiber.Map{"packs": summaries})
@@ -331,16 +367,24 @@ func SearchPacksAPI(c *fiber.Ctx) error {
 
 // JobSummary represents a job in list responses
 type JobSummary struct {
-	Name        string `json:"name"`
-	Namespace   string `json:"namespace"`
-	Description string `json:"description"`
+	ID          uint     `json:"id" example:"42"`
+	Name        string   `json:"name"`
+	Namespace   string   `json:"namespace"`
+	Description string   `json:"description"`
+	Tags        []string `json:"tags" example:"database,sql"`
 }
 
 // JobDetail represents detailed job information
 type JobDetail struct {
-	Name        string        `json:"name"`
-	Description string        `json:"description"`
-	Versions    []PackVersion `json:"versions"` // Reuse PackVersion structure
+	ID            uint          `json:"id" example:"42"`
+	Name          string        `json:"name"`
+	Namespace     string        `json:"namespace"`
+	Description   string        `json:"description"`
+	RepositoryURL string        `json:"repository_url" example:"https://github.com/alice/jobs"`
+	FilePath      string        `json:"file_path" example:"jobs/web.nomad.hcl"`
+	License       string        `json:"license" example:"MIT"`
+	Tags          []string      `json:"tags" example:"database,sql"`
+	Versions      []PackVersion `json:"versions"` // Reuse PackVersion structure
 }
 
 // ListAllJobsAPI godoc
@@ -354,17 +398,13 @@ type JobDetail struct {
 // @Router /v1/jobs [get]
 func ListAllJobsAPI(c *fiber.Ctx) error {
 	var resources []models.NomadResource
-	if err := reqDB(c).Preload("User").Preload("Organization").Where("type = ?", models.ResourceTypeJob).Find(&resources).Error; err != nil {
+	if err := listPreloads(reqDB(c)).Where("type = ?", models.ResourceTypeJob).Find(&resources).Error; err != nil {
 		return APIError(c, fiber.StatusInternalServerError, codeInternal, "internal error")
 	}
 
 	summaries := make([]JobSummary, len(resources))
 	for i, r := range resources {
-		summaries[i] = JobSummary{
-			Name:        r.Name,
-			Namespace:   getResourceNamespace(r),
-			Description: r.Description,
-		}
+		summaries[i] = JobSummary(packSummary(r))
 	}
 
 	return c.JSON(fiber.Map{"jobs": summaries})
@@ -389,7 +429,7 @@ func SearchJobsAPI(c *fiber.Ctx) error {
 
 	var resources []models.NomadResource
 	searchParam := "%" + escapeLikeString(query) + "%"
-	err := reqDB(c).Preload("User").Preload("Organization").
+	err := listPreloads(reqDB(c)).
 		Where("type = ? AND (name ILIKE ? ESCAPE '\\' OR description ILIKE ? ESCAPE '\\')", models.ResourceTypeJob, searchParam, searchParam).
 		Limit(20).Find(&resources).Error
 
@@ -399,11 +439,7 @@ func SearchJobsAPI(c *fiber.Ctx) error {
 
 	summaries := make([]JobSummary, len(resources))
 	for i, r := range resources {
-		summaries[i] = JobSummary{
-			Name:        r.Name,
-			Namespace:   getResourceNamespace(r),
-			Description: r.Description,
-		}
+		summaries[i] = JobSummary(packSummary(r))
 	}
 
 	return c.JSON(fiber.Map{"jobs": summaries})
@@ -445,7 +481,7 @@ func GetJobAPI(c *fiber.Ctx) error {
 	}
 
 	var resource models.NomadResource
-	dbQuery := reqDB(c).Preload("Versions").Where("type = ?", models.ResourceTypeJob).Where(iEq("name"), jobname)
+	dbQuery := listPreloads(reqDB(c)).Preload("Versions").Where("type = ?", models.ResourceTypeJob).Where(iEq("name"), jobname)
 	if orgID != nil {
 		dbQuery = dbQuery.Where("organization_id = ?", *orgID)
 	} else {
@@ -459,19 +495,7 @@ func GetJobAPI(c *fiber.Ctx) error {
 		return APIError(c, fiber.StatusNotFound, codeNotFound, "job not found")
 	}
 
-	versions := make([]PackVersion, len(resource.Versions))
-	for i, v := range resource.Versions {
-		versions[i] = PackVersion{
-			Version: v.Version,
-			URL:     getDownloadURL(resource.RepositoryURL, v.Version),
-		}
-	}
-
-	return c.JSON(JobDetail{
-		Name:        resource.Name,
-		Description: resource.Description,
-		Versions:    versions,
-	})
+	return c.JSON(JobDetail(packDetail(resource)))
 }
 
 // getDownloadURL constructs a tarball download URL for GitHub or GitLab.

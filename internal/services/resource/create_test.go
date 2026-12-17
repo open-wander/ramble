@@ -250,7 +250,7 @@ func TestCreateResource_LicenseDetection(t *testing.T) {
 				*c = append(*c, u+" "+f)
 				return "The MIT License\n\nCopyright", nil
 			}
-		}, "MIT License", 1},
+		}, "MIT", 1},
 		{"download error", "", func(c *[]string) FileFetcher {
 			return func(u, f string) (string, error) { *c = append(*c, f); return "", errors.New("boom") }
 		}, "Unknown", 1},
@@ -299,6 +299,31 @@ func TestCreateResource_RejectedInputNeverFetches(t *testing.T) {
 	assert.Zero(t, calls)
 }
 
+func TestRepositoryLicense(t *testing.T) {
+	mpl := "Mozilla Public License Version 2.0\n"
+	tests := []struct {
+		name   string
+		lookup LicenseLookup
+		file   string
+		want   string
+	}{
+		{"host SPDX ID wins", func(string) (string, error) { return "MPL-2.0", nil }, "Something else\n", "MPL-2.0"},
+		{"NOASSERTION falls back to the file", func(string) (string, error) { return "NOASSERTION", nil }, mpl, "MPL-2.0"},
+		{"lookup error falls back to the file", func(string) (string, error) { return "", errors.New("403") }, mpl, "MPL-2.0"},
+		{"no host ID and no file", func(string) (string, error) { return "", nil }, "", "Unknown"},
+		{"no lookup configured", nil, "Custom Licence Text\n", "Custom Licence Text"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			svc := NewResourceService(database.DB).WithFileFetcher(func(string, string) (string, error) { return tt.file, nil })
+			if tt.lookup != nil {
+				svc = svc.WithLicenseLookup(tt.lookup)
+			}
+			assert.Equal(t, tt.want, svc.WithContext(t.Context()).RepositoryLicense("https://github.com/o/r"))
+		})
+	}
+}
+
 func TestWithContext_KeepsFileFetcher(t *testing.T) {
 	called := false
 	svc := NewResourceService(database.DB).WithFileFetcher(func(string, string) (string, error) { called = true; return "", nil })
@@ -310,13 +335,25 @@ func TestWithContext_KeepsFileFetcher(t *testing.T) {
 
 func TestDetectLicense(t *testing.T) {
 	tests := []struct{ in, want string }{
-		{"The MIT License\nmore", "MIT License"},
+		{"The MIT License\nmore", "MIT"},
+		{"MIT License\n\nCopyright (c) 2026", "MIT"},
+		{"Mozilla Public License Version 2.0\n==================================", "MPL-2.0"},
+		{"Mozilla Public License, version 2.0\n\n1. Definitions", "MPL-2.0"},
+		{"\n                                 Apache License\n                           Version 2.0, January 2004", "Apache-2.0"},
+		{"                    GNU GENERAL PUBLIC LICENSE\n                       Version 3, 29 June 2007", "GPL-3.0"},
+		{"                    GNU GENERAL PUBLIC LICENSE\n                       Version 2, June 1991", "GPL-2.0"},
+		{"                   GNU LESSER GENERAL PUBLIC LICENSE\n                       Version 3, 29 June 2007", "LGPL-3.0"},
+		{"                  GNU LESSER GENERAL PUBLIC LICENSE\n                       Version 2.1, February 1999", "LGPL-2.1"},
+		{"                    GNU AFFERO GENERAL PUBLIC LICENSE\n                       Version 3, 19 November 2007", "AGPL-3.0"},
+		{"ISC License\n\nCopyright", "ISC"},
+		{"This is free and unencumbered software released into the public domain.\n", "Unlicense"},
+		{"a\nb\nc\nd\ne\nMIT License", "a"},
 		{"  Apache License  \r\nx", "Apache License"},
 		{"", "Unknown"},
 		{"\n", "Unknown"},
 		{strings.Repeat("b", 26), strings.Repeat("b", 25) + "..."},
 	}
 	for _, tt := range tests {
-		assert.Equal(t, tt.want, detectLicense(tt.in), "%q", tt.in)
+		assert.Equal(t, tt.want, DetectLicense(tt.in), "%q", tt.in)
 	}
 }

@@ -61,7 +61,7 @@ curl -X POST https://ramble.openwander.org/v1/resources \
   }'
 ```
 
-`name`, `type` (`pack` or `job`), `namespace`, `repository_url` and `version` are required. `namespace` is your own username or the name of an organisation you belong to (case-insensitive). Unknown fields and malformed JSON are rejected with `400 bad_request`. If `license` is empty it is detected from the repository's `LICENSE` file. If `description` is empty it is filled in when the version is fetched, from `metadata.hcl` for a pack or from the repository's description.
+`name`, `type` (`pack` or `job`), `namespace`, `repository_url` and `version` are required. `namespace` is your own username or the name of an organisation you belong to (case-insensitive). Unknown fields and malformed JSON are rejected with `400 bad_request`. If `license` is empty, the licence ID GitHub reports for the repository is used (for example `MPL-2.0`); otherwise a common licence is recognised in the repository's `LICENSE` file, or its first line is used. If `description` is empty it is filled in when the version is fetched, from `metadata.hcl` for a pack or from the repository's description.
 
 The response is `201` with the new resource:
 
@@ -447,7 +447,7 @@ curl -X DELETE https://ramble.openwander.org/v1/orgs/myorg/members/bob \
 GET /v1/packs
 ```
 
-Returns all packs across all namespaces.
+Returns all packs across all namespaces. The search and namespace lists return the same fields. `tags` is sorted and is `[]` when there are none.
 
 **Response:**
 
@@ -455,10 +455,11 @@ Returns all packs across all namespaces.
 {
   "packs": [
     {
+      "id": 42,
       "name": "mysql",
-      "description": "MySQL database pack",
       "namespace": "hashicorp",
-      "latest_version": "v1.2.0"
+      "description": "MySQL database pack",
+      "tags": ["database", "sql"]
     }
   ]
 }
@@ -490,7 +491,7 @@ curl "https://ramble.openwander.org/v1/packs/search?q=mysql"
 GET /v1/jobs
 ```
 
-Returns all jobs across all namespaces.
+Returns all jobs across all namespaces. The search and namespace lists return the same fields. `tags` is sorted and is `[]` when there are none.
 
 **Response:**
 
@@ -498,10 +499,11 @@ Returns all jobs across all namespaces.
 {
   "jobs": [
     {
+      "id": 43,
       "name": "postgres",
-      "description": "PostgreSQL database job",
       "namespace": "myuser",
-      "latest_version": "v1.0.0"
+      "description": "PostgreSQL database job",
+      "tags": ["database"]
     }
   ]
 }
@@ -554,8 +556,11 @@ curl -H "Accept: application/json" https://ramble.openwander.org/myuser
 {
   "packs": [
     {
+      "id": 42,
       "name": "mysql",
-      "description": "MySQL database pack"
+      "namespace": "myuser",
+      "description": "MySQL database pack",
+      "tags": ["database", "sql"]
     }
   ]
 }
@@ -568,7 +573,7 @@ GET /{namespace}/{pack}
 Accept: application/json
 ```
 
-Returns detailed information about a pack.
+Returns detailed information about a pack or job. `/{namespace}/v1/packs/{pack}` and `/{namespace}/v1/jobs/{job}` return the same fields.
 
 **Example:**
 
@@ -580,8 +585,14 @@ curl -H "Accept: application/json" https://ramble.openwander.org/myuser/mysql
 
 ```json
 {
+  "id": 42,
   "name": "mysql",
+  "namespace": "myuser",
   "description": "MySQL database pack",
+  "repository_url": "https://github.com/myuser/packs",
+  "file_path": "packs/mysql",
+  "license": "MPL-2.0",
+  "tags": ["database", "sql"],
   "versions": [
     {
       "version": "v1.2.0",

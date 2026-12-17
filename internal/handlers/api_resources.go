@@ -88,10 +88,6 @@ type CreateResourceResponse struct {
 // (when OrganizationID is set), Tags and Versions loaded; callers must preload
 // Versions ordered by created_at DESC, as LatestVersion is Versions[0].
 func newResourceResponse(c *fiber.Ctx, r models.NomadResource) ResourceResponse {
-	tags := make([]string, 0, len(r.Tags))
-	for _, t := range r.Tags {
-		tags = append(tags, t.Name)
-	}
 	latest := ""
 	if len(r.Versions) > 0 {
 		latest = r.Versions[0].Version
@@ -105,7 +101,7 @@ func newResourceResponse(c *fiber.Ctx, r models.NomadResource) ResourceResponse 
 		RepositoryURL: r.RepositoryURL,
 		FilePath:      r.FilePath,
 		License:       r.License,
-		Tags:          tags,
+		Tags:          resourceTagNames(r.Tags),
 		WebhookURL:    GetBaseURL(c) + "/resource/" + strconv.FormatUint(uint64(r.ID), 10) + "/webhook",
 		CreatedAt:     r.CreatedAt.UTC(),
 		UpdatedAt:     r.UpdatedAt.UTC(),

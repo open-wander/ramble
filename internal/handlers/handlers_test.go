@@ -22,9 +22,10 @@ func TestMain(m *testing.M) {
 	// Initialize resource service
 	resourcesvc.Init(db)
 
-	// Tests never call the GitHub or GitLab API for a description; tests of
-	// the description sync replace this stub.
+	// Tests never call the GitHub or GitLab API for a description or a
+	// licence; tests of those lookups replace these stubs.
 	repoDescription = func(string) (string, error) { return "", nil }
+	repoLicenseID = func(string) (string, error) { return "", nil }
 
 	// Run tests
 	code := m.Run()

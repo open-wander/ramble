@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"html"
 	"rmbl/internal/models"
+	resourcesvc "rmbl/internal/services/resource"
 	"strconv"
-	"strings"
 
 	"github.com/gofiber/fiber/v2"
 	"gorm.io/gorm"
@@ -58,7 +58,7 @@ func Search(c *fiber.Ctx) error {
 
 	var results []models.NomadResource
 
-	dbQuery := reqDB(c).Model(&models.NomadResource{}).Preload("User").Preload("Tags")
+	dbQuery := reqDB(c).Model(&models.NomadResource{}).Preload("User").Preload("Organization").Preload("Tags")
 
 	if query != "" {
 		searchParam := "%" + escapeLikeString(query) + "%"
@@ -150,7 +150,7 @@ func GetResource(c *fiber.Ctx) error {
 	}
 
 	var resource models.NomadResource
-	dbQuery := reqDB(c).Preload("User").Preload("Tags").Preload("StarredBy").Preload("Versions", func(db *gorm.DB) *gorm.DB {
+	dbQuery := reqDB(c).Preload("User").Preload("Organization").Preload("Tags").Preload("StarredBy").Preload("Versions", func(db *gorm.DB) *gorm.DB {
 		return db.Order("resource_versions.created_at DESC")
 	})
 
@@ -196,18 +196,7 @@ func GetResource(c *fiber.Ctx) error {
 
 	// API response for nomad-pack registry
 	if wantsJSON(c) {
-		versions := make([]PackVersion, len(resource.Versions))
-		for i, v := range resource.Versions {
-			versions[i] = PackVersion{
-				Version: v.Version,
-				URL:     getDownloadURL(resource.RepositoryURL, v.Version),
-			}
-		}
-		return c.JSON(PackDetail{
-			Name:        resource.Name,
-			Description: resource.Description,
-			Versions:    versions,
-		})
+		return c.JSON(packDetail(resource))
 	}
 
 	// Extract latest version for download status display
@@ -376,6 +365,7 @@ func GetUserProfile(c *fiber.Ctx) error {
 
 	dbQuery := reqDB(c).Model(&models.NomadResource{}).
 		Preload("User").
+		Preload("Organization").
 		Preload("Tags")
 
 	if profileUser != nil {
@@ -434,10 +424,7 @@ func GetUserProfile(c *fiber.Ctx) error {
 		packs := make([]PackSummary, 0)
 		for _, r := range results {
 			if r.Type == models.ResourceTypePack {
-				packs = append(packs, PackSummary{
-					Name:        r.Name,
-					Description: r.Description,
-				})
+				packs = append(packs, packSummary(r))
 			}
 		}
 		return c.JSON(fiber.Map{"packs": packs})
@@ -558,18 +545,10 @@ func FetchReadme(c *fiber.Ctx) error {
 	}
 
 	// Update License if unknown
-	if resource.License == "" || resource.License == "Unknown" {
-		if licBody, err := downloadFile(resource.RepositoryURL, "LICENSE"); err == nil && licBody != "" {
-			lines := strings.Split(licBody, "\n")
-			if len(lines) > 0 {
-				lic := strings.TrimSpace(lines[0])
-				lic = strings.TrimPrefix(lic, "The ")
-				if len(lic) > 25 {
-					lic = lic[:25] + "..."
-				}
-				resource.License = lic
-				reqDB(c).Save(&resource)
-			}
+	if resource.License == "" || resource.License == resourcesvc.UnknownLicense {
+		if lic := resourceService(c).RepositoryLicense(resource.RepositoryURL); lic != resourcesvc.UnknownLicense {
+			resource.License = lic
+			reqDB(c).Save(&resource)
 		}
 	}
 
