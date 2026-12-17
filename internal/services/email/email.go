@@ -1,8 +1,10 @@
 package email
 
 import (
+	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net"
@@ -12,6 +14,7 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"time"
 )
 
 // smtpRootCAs is the trust pool for the STARTTLS handshake. nil means the
@@ -70,14 +73,11 @@ func SendResetEmail(toEmail string, resetLink string) error {
 		return fmt.Errorf("SMTP configuration missing")
 	}
 
-	msg := []byte(fmt.Sprintf("To: %s\r\n"+
-		"Subject: RMBL Password Reset\r\n"+
-		"\r\n"+
-		"You requested a password reset. Click the link below to reset your password:\r\n"+
-		"\r\n"+
-		"%s\r\n", toEmail, resetLink))
+	body := "You requested a password reset. Click the link below to reset your password:\r\n" +
+		"\r\n" +
+		resetLink + "\r\n"
 
-	return redactError(sendEmailWithTLS(host, port, user, password, from, []string{toEmail}, msg), sendSecrets(resetLink, toEmail, from)...)
+	return redactError(send(host, port, user, password, from, toEmail, "RMBL Password Reset", body), sendSecrets(resetLink, toEmail, from)...)
 }
 
 func SendVerificationEmail(toEmail string, verificationLink string) error {
@@ -91,16 +91,56 @@ func SendVerificationEmail(toEmail string, verificationLink string) error {
 		return fmt.Errorf("SMTP configuration missing")
 	}
 
-	msg := []byte(fmt.Sprintf("To: %s\r\n"+
-		"Subject: Verify Your RMBL Email Address\r\n"+
-		"\r\n"+
-		"Welcome to RMBL! Please verify your email address by clicking the link below:\r\n"+
-		"\r\n"+
-		"%s\r\n"+
-		"\r\n"+
-		"This link will expire in 24 hours.\r\n", toEmail, verificationLink))
+	body := "Welcome to RMBL! Please verify your email address by clicking the link below:\r\n" +
+		"\r\n" +
+		verificationLink + "\r\n" +
+		"\r\n" +
+		"This link will expire in 24 hours.\r\n"
 
-	return redactError(sendEmailWithTLS(host, port, user, password, from, []string{toEmail}, msg), sendSecrets(verificationLink, toEmail, from)...)
+	return redactError(send(host, port, user, password, from, toEmail, "Verify Your RMBL Email Address", body), sendSecrets(verificationLink, toEmail, from)...)
+}
+
+// send composes a plain-text message and delivers it to one recipient.
+func send(host, port, user, password, from, to, subject, body string) error {
+	msg, err := composeMessage(from, to, subject, body, time.Now())
+	if err != nil {
+		return err
+	}
+	return sendEmailWithTLS(host, port, user, password, from, []string{to}, msg)
+}
+
+// composeMessage builds a message with a complete header block. Gmail added
+// From, Date and Message-ID on submission; other servers, Bongo among them,
+// reject a message without exactly one From header. Both addresses are
+// validated first, so neither can inject a header. subject must be a constant.
+func composeMessage(from, to, subject, body string, now time.Time) ([]byte, error) {
+	sender, err := validateEmail(from)
+	if err != nil {
+		return nil, fmt.Errorf("invalid sender address: %w", err)
+	}
+	recipient, err := validateEmail(to)
+	if err != nil {
+		return nil, fmt.Errorf("invalid recipient address: %w", err)
+	}
+
+	id := make([]byte, 16)
+	if _, err := rand.Read(id); err != nil {
+		return nil, fmt.Errorf("message id: %w", err)
+	}
+	_, domain, _ := strings.Cut(sender, "@")
+
+	var b strings.Builder
+	b.WriteString("From: " + sender + "\r\n")
+	b.WriteString("To: " + recipient + "\r\n")
+	b.WriteString("Subject: " + subject + "\r\n")
+	b.WriteString("Date: " + now.Format(time.RFC1123Z) + "\r\n")
+	b.WriteString("Message-ID: <" + hex.EncodeToString(id) + "@" + domain + ">\r\n")
+	b.WriteString("MIME-Version: 1.0\r\n")
+	b.WriteString("Content-Type: text/plain; charset=UTF-8\r\n")
+	b.WriteString("Content-Transfer-Encoding: 8bit\r\n")
+	b.WriteString("\r\n")
+	b.WriteString(body)
+	return []byte(b.String()), nil
 }
 
 // validateEmail checks that an email address is well-formed and safe for SMTP use.
