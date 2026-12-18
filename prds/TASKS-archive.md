@@ -180,7 +180,7 @@ included) for one consistent format - no console/text handler.
 | # | Task | PRD | Status | Notes |
 |---|------|-----|--------|-------|
 | 16.1 | `ramble login` / `logout`, token stored 0600, `RAMBLE_TOKEN` override (US-012) | [prd-programmatic-management.md](done/prd-programmatic-management.md) | DONE (2026-11-26) | auth.go login/logout; pack.CurrentUser; Config.TokenFor |
-| 16.2 | Generated client in `internal/cli/apiclient`; `pack`/`job publish` and `delete`; docs/cli (US-013, FR-9) | [prd-programmatic-management.md](done/prd-programmatic-management.md) | DONE (2026-11-26) | internal/cli/apiclient; pack|job publish|delete; docs/cli/publish.md |
+| 16.2 | Generated client in `internal/cli/apiclient`; `pack`/`job publish` and `delete`; docs/cli (US-013, FR-9) | [prd-programmatic-management.md](done/prd-programmatic-management.md) | DONE (2026-11-26) | internal/cli/apiclient; pack\|job publish\|delete; docs/cli/publish.md |
 
 ## Phase 17: Terraform provider and release — 6 tasks completed 2026-11-27
 
