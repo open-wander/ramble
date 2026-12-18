@@ -122,7 +122,7 @@ Use with `--var-file vars.json`.
 
 ## Template Functions
 
-Pack templates use `[[ ]]` delimiters and support these functions:
+Pack templates use `[[ ]]` delimiters. All [sprig](https://masterminds.github.io/sprig/) functions are available, as in nomad-pack, so a pack that renders with `nomad-pack render` also renders with ramble. `fail` stops the render with its message, which packs use to validate variables. Ramble adds or replaces these functions:
 
 | Function | Description | Example |
 |----------|-------------|---------|
@@ -132,7 +132,8 @@ Pack templates use `[[ ]]` delimiters and support these functions:
 | `toStringList` | Convert to HCL list | `[[ var "dcs" . \| toStringList ]]` |
 | `coalesce` | First non-empty value | `[[ coalesce (var "name" .) "default" ]]` |
 | `toJSON` | Convert to JSON | `[[ var "config" . \| toJSON ]]` |
-| `indent N` | Indent by N spaces | `[[ var "block" . \| indent 2 ]]` |
+| `indent N` | Indent by N spaces, leaving blank lines empty | `[[ var "block" . \| indent 2 ]]` |
+| `nindent N` | Newline, then `indent N` | `[[ var "block" . \| nindent 4 ]]` |
 
 ## publish, edit and delete
 

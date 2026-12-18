@@ -3,12 +3,23 @@ package render
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"reflect"
 	"strings"
+
+	"github.com/Masterminds/sprig/v3"
 )
 
-// TemplateFuncs returns the template function map for pack rendering
+// TemplateFuncs returns the template function map for pack rendering: the
+// sprig functions nomad-pack provides, overlaid with ramble's own so that
+// quote, coalesce, indent and nindent keep their existing behaviour.
 func TemplateFuncs(ctx *RenderContext) map[string]any {
+	funcs := map[string]any(sprig.TxtFuncMap())
+	maps.Copy(funcs, rambleFuncs(ctx))
+	return funcs
+}
+
+func rambleFuncs(ctx *RenderContext) map[string]any {
 	return map[string]any{
 		// Variable access - returns variable value from context
 		"var": func(name string, _ any) any {
