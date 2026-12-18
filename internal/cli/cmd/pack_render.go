@@ -37,7 +37,7 @@ func init() {
 	packCmd.AddCommand(packRenderCmd)
 
 	packRenderCmd.Flags().StringArrayVarP(&renderVars, "var", "v", nil, "Variable override (key=value)")
-	packRenderCmd.Flags().StringVar(&renderVarFile, "var-file", "", "Variable file (JSON)")
+	packRenderCmd.Flags().StringVar(&renderVarFile, "var-file", "", "Variable file (HCL or JSON)")
 	packRenderCmd.Flags().StringVarP(&renderOutput, "output", "o", "", "Output file (default: stdout)")
 }
 
@@ -72,7 +72,7 @@ func runPackRender(cmd *cobra.Command, args []string) error {
 
 	// Load var file if specified
 	if renderVarFile != "" {
-		fileVars, err := pack.ParseVarFile(renderVarFile)
+		fileVars, err := pack.ParseVarFile(renderVarFile, metadata.Name)
 		if err != nil {
 			return fmt.Errorf("failed to load var file: %w", err)
 		}

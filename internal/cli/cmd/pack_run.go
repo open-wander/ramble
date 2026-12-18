@@ -50,7 +50,7 @@ func init() {
 
 	packRunCmd.Flags().StringVarP(&runRegistry, "registry", "r", "", "Registry URL (uses default if not specified)")
 	packRunCmd.Flags().StringArrayVarP(&runVars, "var", "v", nil, "Variable override (key=value)")
-	packRunCmd.Flags().StringVar(&runVarFile, "var-file", "", "Variable file (JSON)")
+	packRunCmd.Flags().StringVar(&runVarFile, "var-file", "", "Variable file (HCL or JSON)")
 	packRunCmd.Flags().BoolVar(&runDryRun, "dry-run", false, "Render and print without submitting")
 	packRunCmd.Flags().StringVarP(&runOutput, "output", "o", "", "Write rendered job to file instead of submitting")
 	packRunCmd.Flags().StringVar(&runAddr, "addr", "", "Cluster address (overrides WANDER_ADDR and NOMAD_ADDR)")
@@ -168,7 +168,7 @@ func runPackRun(cmd *cobra.Command, args []string) error {
 
 	// Load var file if specified
 	if runVarFile != "" {
-		fileVars, err := pack.ParseVarFile(runVarFile)
+		fileVars, err := pack.ParseVarFile(runVarFile, metadata.Name)
 		if err != nil {
 			return fmt.Errorf("failed to load var file: %w", err)
 		}
