@@ -69,7 +69,7 @@ ramble pack render myuser/mysql --var db_name=mydb --output job.nomad.hcl
 | Flag | Short | Description |
 |------|-------|-------------|
 | `--var` | `-v` | Set variable (repeatable) |
-| `--var-file` | | Load variables from a JSON file |
+| `--var-file` | | Load variables from an HCL or JSON file |
 | `--output` | `-o` | Write output to file |
 | `--registry` | `-r` | Registry to use |
 
@@ -99,7 +99,7 @@ ramble pack run myuser/mysql --addr http://localhost:4646
 | Flag | Short | Description |
 |------|-------|-------------|
 | `--var` | `-v` | Set variable (repeatable) |
-| `--var-file` | | Load variables from a JSON file |
+| `--var-file` | | Load variables from an HCL or JSON file |
 | `--dry-run` | | Render only, don't submit |
 | `--output` | `-o` | Write the rendered job to a file instead of submitting |
 | `--registry` | `-r` | Registry to use |
@@ -107,7 +107,19 @@ ramble pack run myuser/mysql --addr http://localhost:4646
 
 ## Variable Files
 
-Variables can be loaded from a JSON file:
+`--var-file` reads the same HCL var files as `nomad-pack -f`, so the example files that ship with a pack work unchanged:
+
+```hcl
+db_name     = "mydb"
+port        = 3306
+datacenters = ["dc1", "dc2"]
+resources = {
+  cpu    = 500
+  memory = 256
+}
+```
+
+JSON works too:
 
 ```json
 {
@@ -118,7 +130,7 @@ Variables can be loaded from a JSON file:
 }
 ```
 
-Use with `--var-file vars.json`.
+A `.hcl` file is read as HCL and a `.json` file as JSON; any other file is tried as JSON, then HCL. Values must be literals: references to variables and function calls are rejected. A name may carry the pack's own name as a prefix (`mysql.db_name = "mydb"`), the format of older nomad-pack var files. Ramble has no dependency packs, so any other prefix is an error. `--var` overrides the file, and the file overrides the pack's defaults.
 
 ## Template Functions
 

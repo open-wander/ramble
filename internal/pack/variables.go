@@ -163,27 +163,3 @@ func ParseVarFlag(s string) (key string, value any, err error) {
 	// Return as string
 	return key, valStr, nil
 }
-
-// ParseVarFile parses a variable file (HCL or JSON)
-// Note: Path is explicitly provided by CLI user via --var-file flag
-func ParseVarFile(path string) (map[string]any, error) {
-	// Clean path to normalize and remove any . or .. elements
-	cleanPath := filepath.Clean(path)
-
-	// G304: Path is explicitly provided by user via CLI --var-file flag.
-	// This is intentional functionality - users choose which files to use.
-	content, err := os.ReadFile(cleanPath) //#nosec G304 -- user-provided CLI path via --var-file flag
-	if err != nil {
-		return nil, fmt.Errorf("failed to read var file: %w", err)
-	}
-
-	// Try JSON first
-	var jsonVars map[string]any
-	if err := json.Unmarshal(content, &jsonVars); err == nil {
-		return jsonVars, nil
-	}
-
-	// Try HCL
-	// For now, only support JSON var files
-	return nil, fmt.Errorf("var file must be JSON format")
-}
