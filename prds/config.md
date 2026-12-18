@@ -14,6 +14,7 @@ build: go build -o bin/ramble ./cmd/ramble
 test: go test ./...
 security: make govulncheck osv-scan
 gosec: gosec ./...
+lint: go vet ./... && go vet -tags=security ./... && make staticcheck
 
 ## Subagent Defaults
 default_subagent: golang-pro
@@ -23,3 +24,9 @@ advisor_mode: always
 default_model: sonnet
 quick_model: haiku
 progress_compress_after: 10
+advisor_model: opus  # any valid model
+verify_rigor: single  # single | adversarial - Mode 5 verification depth
+security_max_reqs_per_prd: 8  # positive integer - Mode 10 requirements verified per PRD; extras are logged
+
+## Cleanup
+sweep_mode: offer  # off | offer | auto - post-phase sweep (Mode 9)
