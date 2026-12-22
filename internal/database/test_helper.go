@@ -24,7 +24,7 @@ func SetupTestDB() (*gorm.DB, func()) {
 	dbPassword := "password"
 
 	pgContainer, err := postgres.Run(ctx,
-		"postgres:15-alpine",
+		TestPostgresImage(),
 		postgres.WithDatabase(dbName),
 		postgres.WithUsername(dbUser),
 		postgres.WithPassword(dbPassword),

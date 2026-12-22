@@ -5,7 +5,7 @@ Ramble is designed to be self-hosted. This guide covers the requirements and gen
 ## Requirements
 
 - **Docker** and **Docker Compose** (recommended)
-- **PostgreSQL 15+** database
+- **PostgreSQL 15 or later** database (tested on 15 and 19)
 - A domain with SSL (recommended for production)
 - ~1GB RAM minimum, 2GB+ recommended
 
@@ -145,18 +145,20 @@ services:
       - "3000:3000"
 
   db:
-    image: postgres:15-alpine
+    image: postgres:19-alpine
     restart: unless-stopped
     environment:
       POSTGRES_USER: ramble
       POSTGRES_PASSWORD: changeme
       POSTGRES_DB: ramble
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres_data:/var/lib/postgresql
 
 volumes:
   postgres_data:
 ```
+
+**Upgrading an existing database:** PostgreSQL cannot start on a data directory from an older major version. Before changing the image tag, back up with `pg_dump`, then restore into a new, empty volume. From PostgreSQL 18 the image expects the volume at `/var/lib/postgresql`; earlier versions use `/var/lib/postgresql/data`.
 
 ### SSL/TLS
 

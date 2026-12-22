@@ -59,6 +59,24 @@ jobs:
           exit 1
         fi
 
+  # The test job uses the newest PostgreSQL; this one uses the oldest version
+  # supported in SELF-HOSTING.md.
+  test-postgres-min:
+    runs-on: ubuntu-26.04
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Set up Go
+      uses: actions/setup-go@v7
+      with:
+        go-version: '1.27.x'
+        check-latest: true
+
+    - name: Run database and end-to-end tests on PostgreSQL 15
+      env:
+        RAMBLE_TEST_POSTGRES_IMAGE: postgres:15-alpine
+      run: go test -tags=security ./internal/database ./internal/handlers ./internal/server ./internal/services/... ./cmd/ramble
+
   security-scan:
     runs-on: ubuntu-26.04
     steps:

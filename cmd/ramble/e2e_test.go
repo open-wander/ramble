@@ -25,6 +25,8 @@ import (
 	"testing"
 	"time"
 
+	"rmbl/internal/database"
+
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
@@ -110,7 +112,7 @@ func TestE2EProductionLogging(t *testing.T) {
 
 	// Postgres.
 	const dbName, dbUser, dbPass = "rmbl_e2e", "postgres", "password"
-	pg, err := postgres.Run(ctx, "postgres:15-alpine",
+	pg, err := postgres.Run(ctx, database.TestPostgresImage(),
 		postgres.WithDatabase(dbName),
 		postgres.WithUsername(dbUser),
 		postgres.WithPassword(dbPass),
