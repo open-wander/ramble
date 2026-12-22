@@ -49,7 +49,7 @@ Stack: Go (module `rmbl`), Fiber v2, GORM on PostgreSQL, server-rendered `html/t
 | Tool pins | `make check-pins` |
 | API spec and client | `make openapi apiclient`; `make openapi-check` fails when either is out of date |
 
-The `security` build tag enables the security test suites. A plain `go test ./...` does not compile them; CI runs with the tag. Database and end-to-end tests start PostgreSQL with testcontainers, so Docker must be running. Without Docker the database tests fail; the end-to-end tests skip locally and fail in CI. CI also fails when `go fix -diff` reports changes, with and without the tag.
+The `security` build tag enables the security test suites. A plain `go test ./...` does not compile them; CI runs with the tag. Database and end-to-end tests start PostgreSQL with testcontainers, so Docker must be running. They use PostgreSQL 19; `RAMBLE_TEST_POSTGRES_IMAGE` selects another image, and the `test-postgres-min` CI job runs them on 17, the oldest supported version. Without Docker the database tests fail; the end-to-end tests skip locally and fail in CI. CI also fails when `go fix -diff` reports changes, with and without the tag.
 
 Local server configuration: `config.example.yml` and `SELF-HOSTING.md`.
 
