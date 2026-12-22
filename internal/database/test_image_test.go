@@ -7,7 +7,7 @@ func TestPostgresImageSelection(t *testing.T) {
 		name, env, want string
 	}{
 		{"default", "", defaultTestPostgresImage},
-		{"override", "postgres:15-alpine", "postgres:15-alpine"},
+		{"override", "postgres:17-alpine", "postgres:17-alpine"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

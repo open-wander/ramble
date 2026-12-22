@@ -5,7 +5,7 @@ Ramble is designed to be self-hosted. This guide covers the requirements and gen
 ## Requirements
 
 - **Docker** and **Docker Compose** (recommended)
-- **PostgreSQL 15 or later** database (tested on 15 and 19)
+- **PostgreSQL 17 or later** database (tested on 17 and 19)
 - A domain with SSL (recommended for production)
 - ~1GB RAM minimum, 2GB+ recommended
 
