@@ -4,7 +4,7 @@
   "description": "Browser libraries vendored in public/assets. Not installed: this file exists so dependency scanners and Dependabot see them. TestVendoredAssetsMatchPackageJSON keeps it in step with the files.",
   "license": "MPL-2.0",
   "dependencies": {
-    "dompurify": "3.5.1",
+    "dompurify": "3.5.2",
     "highlight.js": "11.13.0",
     "htmx.org": "2.0.11",
     "hyperscript.org": "0.9.94",
