@@ -302,6 +302,7 @@ func extractTarGz(r io.Reader, root *os.Root, destRel string) error {
 			return fmt.Errorf("unsafe path in archive: %q", Printable(name))
 		}
 
+		// #nosec G305 -- name passed filepath.IsLocal above, and every write goes through root (os.Root), which refuses paths outside it
 		target := filepath.Join(destRel, filepath.FromSlash(name))
 
 		switch header.Typeflag {
